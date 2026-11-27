@@ -90,6 +90,7 @@ const P = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
   layers: '<path d="m12 3.5 8.5 4.5L12 12.5 3.5 8z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5"/>',
   sort: '<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/>',
+  map: '<path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4ZM9 4v13.5M15 6.5V20"/>',
   pin: '<path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   money: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',
   mic: '<path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
@@ -376,7 +377,7 @@ VIEWS.home = {
         <div class="legend"><span><i style="background:#9BE3C8"></i>Presentes <b id="hSiN"></b></span><span><i style="background:#FF9C8F"></i>No están <b id="hNoN"></b></span><span><i style="background:rgba(255,255,255,.35)"></i>Pendientes <b id="hPeN"></b></span></div>
         <div class="hero-f"><span>Resguardantes finalizados</span><b id="hFin"></b></div>
       </section>
-      <div class="qa"><button type="button" class="qa-b wide" data-act="rooms">${ic("pin")}<span><b>Revisar por salón</b><small>Estás en un lugar: ve todos sus bienes, de quien sean, y márcalos</small></span></button><button type="button" class="qa-b" data-act="scanlook">${ic("scan")}<span><b>Escanear un bien</b><small>Ver de quién es</small></span></button><button type="button" class="qa-b" data-act="bajas">${ic("archive")}<span><b>Bajas</b><small>Listas con fecha</small></span></button><button type="button" class="qa-b" data-act="fotos">${ic("camera")}<span><b>Fotos</b><small>Por fecha y tipo</small></span></button><button type="button" class="qa-b cbq" data-act="cerebro">${ic("brain")}<span><b>Cerebro</b><small>Todo conectado</small></span></button><button type="button" class="qa-b" data-act="fechas">${ic("clock")}<span><b>Fechas</b><small>Qué se hizo y cuándo</small></span></button><button type="button" class="qa-b" data-act="vachat">${ic("spark")}<span><b>Lumen</b><small>Habla o escríbele</small></span></button><button type="button" class="qa-b" data-act="help">${ic("help")}<span><b>Ayuda y guía</b><small>Cómo funciona todo</small></span></button></div>
+      <div class="qa"><button type="button" class="qa-b wide" data-act="rooms">${ic("pin")}<span><b>Revisar por salón</b><small>Estás en un lugar: ve todos sus bienes, de quien sean, y márcalos</small></span></button><button type="button" class="qa-b" data-act="scanlook">${ic("scan")}<span><b>Escanear un bien</b><small>Ver de quién es</small></span></button><button type="button" class="qa-b" data-act="bajas">${ic("archive")}<span><b>Bajas</b><small>Listas con fecha</small></span></button><button type="button" class="qa-b" data-act="fotos">${ic("camera")}<span><b>Fotos</b><small>Por fecha y tipo</small></span></button><button type="button" class="qa-b cbq" data-act="cerebro">${ic("brain")}<span><b>Cerebro</b><small>Todo conectado</small></span></button><button type="button" class="qa-b mpq" data-act="mapa">${ic("map")}<span><b>Mapa 3D</b><small>La escuela y su gente</small></span></button><button type="button" class="qa-b" data-act="fechas">${ic("clock")}<span><b>Fechas</b><small>Qué se hizo y cuándo</small></span></button><button type="button" class="qa-b" data-act="vachat">${ic("spark")}<span><b>Lumen</b><small>Habla o escríbele</small></span></button><button type="button" class="qa-b" data-act="help">${ic("help")}<span><b>Ayuda y guía</b><small>Cómo funciona todo</small></span></button></div>
       <div id="hInst"></div>
       <div class="sec"><h2>Elige a quién vas a revisar</h2><span class="tiny" id="hCount"></span></div>
       <p class="tiny sub">Resguardante = la persona responsable de esos bienes. Toca a una para ver y revisar los suyos.</p>
@@ -911,6 +912,7 @@ VIEWS.more = {
       <div class="set-g"><button type="button" class="set-r hl" data-act="sw" data-k="calm">${ic("eye")}<span class="t">Modo tranquilo<small>Apaga animaciones, confeti, adornos y atajos extra. Deja solo lo necesario, limpio y ordenado</small></span>${sw("calm", SET.calm)}</button></div>
       <div class="set-g"><button type="button" class="set-r" data-act="fotos">${ic("camera")}<span class="t">Fotos<small>Todas las fotos por fecha, por tipo y las que faltan</small></span>${ic("chev")}</button>
         <button type="button" class="set-r" data-act="bajas">${ic("archive")}<span class="t">Bajas<small>Tus listas de baja con fecha, folio y fotos</small></span>${ic("chev")}</button>
+        <button type="button" class="set-r" data-act="mapa">${ic("map")}<span class="t">Mapa 3D de la escuela<small>Edificios, salones, resguardantes y artículos en una maqueta que giras con el dedo</small></span>${ic("chev")}</button>
         <button type="button" class="set-r" data-act="cerebro">${ic("brain")}<span class="t">Cerebro<small>Toda la información como una red morada que puedes explorar</small></span>${ic("chev")}</button>
         <button type="button" class="set-r" data-act="fechas">${ic("clock")}<span class="t">Fechas<small>Cuándo se terminó cada inventario, cada baja y cada foto</small></span>${ic("chev")}</button></div>
       <div class="set-g"><button type="button" class="set-r hl" data-act="help">${ic("help")}<span class="t">Ayuda y guía<small>Cómo funciona todo, paso a paso, y preguntas frecuentes</small></span>${ic("chev")}</button></div>
@@ -2637,7 +2639,7 @@ function vaChatStop() { // «Callar»: deja de hablar y se pone a escuchar
 function vaChatSay(txt) { VA.chat.a = txt; (VA.chat.hist = VA.chat.hist || []).push({ persona: String(VA.chat.q || "").slice(0, 200), tu: String(txt || "").slice(0, 500) }); VA.chat.hist = VA.chat.hist.slice(-6); vaUI(); vaSay(txt, vaListen); }
 
 /* ---------- v21: reflejos de Lumen: lo común se contesta aquí, al instante y sin internet ---------- */
-const VR_SEC = [[/\b(inicio|principal|home)\b/, "inicio"], [/\b(buscar|busqueda|buscador)\b/, "buscar"], [/\b(actividad|bitacora|historial)\b/, "actividad"], [/\b(configuracion|ajustes|opciones|mas)\b/, "mas"], [/\b(salones|salon|areas)\b/, "salones"], [/\b(escanear|escaner|camara|escaneo)\b/, "escanear"], [/\bbajas?\b/, "bajas"], [/\bfotos?\b/, "fotos"], [/\bfechas?\b/, "fechas"], [/\bcerebro\b/, "cerebro"], [/\bayuda\b/, "ayuda"]];
+const VR_SEC = [[/\b(inicio|principal|home)\b/, "inicio"], [/\b(buscar|busqueda|buscador)\b/, "buscar"], [/\b(actividad|bitacora|historial)\b/, "actividad"], [/\b(configuracion|ajustes|opciones|mas)\b/, "mas"], [/\b(salones|salon|areas)\b/, "salones"], [/\b(escanear|escaner|camara|escaneo)\b/, "escanear"], [/\bbajas?\b/, "bajas"], [/\bfotos?\b/, "fotos"], [/\bfechas?\b/, "fechas"], [/\bcerebro\b/, "cerebro"], [/\b(mapa|maqueta|plano)\b/, "mapa"], [/\bayuda\b/, "ayuda"]];
 const VR_STOP = new Set("cuantos cuantas cuanto hay tengo tengan tienen tiene tenemos en total el la los las de del bienes bien articulos articulo cosas que existen quedan por favor me dices puedes decir dime inventario aqui registrados registradas hemos un una y para a con".split(" "));
 const vrNum = (n) => Math.round(n).toLocaleString("es-MX");
 function vaReflex(text, t) {
@@ -2834,7 +2836,7 @@ function vaRunChat(r) {
     }
     case "abrir_seccion": {
       const sec = r.seccion, sub = { resumen: "res", listas: "listas", propuestas: "sin", sugeridas: "sug", ya_en_baja: "ya", buscar: "bus" }[r.subseccion];
-      const go1 = { inicio: () => tab("home"), buscar: () => tab("search"), actividad: () => tab("act"), mas: () => tab("more"), salones: () => A.rooms(), escanear: () => A.scanlook(), bajas: () => { if (sub) U.bt = sub; if (U.view !== "bajas") go("bajas"); else VIEWS.bajas.draw(true); }, fotos: () => A.fotos(), fechas: () => A.fechas(), cerebro: () => A.cerebro(), ayuda: () => { if (U.view !== "help") go("help"); } }[sec];
+      const go1 = { inicio: () => tab("home"), buscar: () => tab("search"), actividad: () => tab("act"), mas: () => tab("more"), salones: () => A.rooms(), escanear: () => A.scanlook(), bajas: () => { if (sub) U.bt = sub; if (U.view !== "bajas") go("bajas"); else VIEWS.bajas.draw(true); }, fotos: () => A.fotos(), fechas: () => A.fechas(), cerebro: () => A.cerebro(), mapa: () => A.mapa(), ayuda: () => { if (U.view !== "help") go("help"); } }[sec];
       if (!go1) { say(r.decir || "No sé abrir esa pantalla."); return; }
       VA.chat.a = r.decir || ""; vaSay(r.decir || "Va.", () => closeLayer("asst")); setTimeout(() => { try { go1(); } catch (e) { console.error(e); } }, 420); return;
     }
@@ -3339,8 +3341,40 @@ VIEWS.cerebro = {
   },
 };
 
+/* =================== MAPA 3D =================== */
+// La maqueta vive en mapa.js (motor compartido con el portal). Usa los mismos datos que el Cerebro.
+const MP = { ctl: null, sig: "" };
+const mpPlan = () => { try { return JSON.parse(localStorage.getItem("cnlp_mapa_plan") || "null"); } catch (e) { return null; } };
+const mpFid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+let mpSaveT = 0;
+function mpSave(p) {
+  try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(p)); } catch (e) {}
+  clearTimeout(mpSaveT); mpSaveT = setTimeout(() => { C.api("db", { op: "set", path: "mapa/plano", data: p }).catch(() => snack("No se pudo guardar el plano en el servidor. Revisa tu internet y vuelve a intentarlo.", { bad: true })); }, 400);
+}
+VIEWS.mapa = {
+  root: false,
+  head: () => ({ t: "Mapa 3D", s: "La escuela, sus salones y su gente", back: true }),
+  mount(pg) {
+    this.pg = pg; pg.classList.add("mp-pg");
+    if (!window.Mapa) { pg.innerHTML = `<div class="empty">No se pudo cargar el mapa. Cierra y abre la app con internet.</div>`; return; }
+    try {
+      MP.ctl = Mapa.mount(pg, cbData(), {
+        no: [2], motion: FX.motion, nf: fmtN, plan: mpPlan(), onPlan: mpSave,
+        fotoGet: async (bid, id) => URL.createObjectURL(await (await C.api("mapa-foto-get", { bid, id })).blob()),
+        fotoPut: async (bid, data) => { const id = mpFid(); await C.api("mapa-foto-put", { bid, id, data }); return id; },
+        onOpen: (kind, key) => { if (kind === "per") go("per", key); else if (kind === "area") go("room", key); else if (kind === "item") openItem(key, ""); },
+      }); MP.sig = cbSig();
+      C.api("db", { op: "get", path: "mapa/plano" }).then((r) => { if (r && r.exists && r.data && MP.ctl) { try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(r.data)); } catch (e) {} MP.ctl.setPlan(r.data); } }).catch(() => {});
+    } catch (e) { console.error(e); pg.innerHTML = `<div class="empty">No se pudo armar el mapa.</div>`; }
+  },
+  update() {
+    if (!MP.ctl) return; const s = cbSig(); if (s === MP.sig || Date.now() - (MP.ub || 0) < 8000) return; MP.ub = Date.now(); MP.sig = s; try { MP.ctl.setData(cbData()); } catch (e) {}
+  },
+};
+
 Object.assign(A, {
   cerebro: () => goView("cerebro"),
+  mapa: () => goView("mapa"),
 });
 
 window.__app = { CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };

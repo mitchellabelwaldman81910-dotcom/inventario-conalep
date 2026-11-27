@@ -5,7 +5,7 @@
 "use strict";
 // acentos solo para mostrar (el Excel viene en MAYÚSCULAS sin acentos); ver acentos.js
 const accent = (t) => (typeof window.acentuar === "function" ? window.acentuar(t) : t);
-const VERSION = "21.0";
+const VERSION = "22.0";
 const TK = "cnlp_token", UK = "cnlp_user";
 const SIN = "(Sin resguardante)";
 const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
@@ -177,7 +177,7 @@ async function api(route, body, auth = true) {
   } catch (e) { throw { net: true, message: "Sin conexión" }; }
   try { const dh = r.headers.get("date"); if (dh) noteServerTime(Date.parse(dh)); } catch (e) {}
   if (r.status === 401 && auth) throw { auth: true, message: "Sesión vencida" };
-  if (route === "foto-get" && r.ok) return r;
+  if ((route === "foto-get" || route === "mapa-foto-get") && r.ok) return r;
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!r.ok) throw { code: j.code || "error", status: r.status, message: j.error || "Error del servidor (" + r.status + ")" };
   return j;

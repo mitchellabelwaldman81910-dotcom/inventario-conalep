@@ -1045,6 +1045,8 @@ input::placeholder{text-overflow:ellipsis}
 :root[data-theme="dark"] .credits .sig-big{color:#a9bcff}
 
 /* ---- cerebro ---- */
+.mpx-wrap{position:relative;margin:-22px -28px -80px;height:calc(100dvh - 64px);min-height:440px;background:#061110}
+@media (max-width:770px){.mpx-wrap{margin:-16px -16px -80px}}
 .cbx-wrap{position:relative;margin:-22px -28px -80px;height:calc(100dvh - 64px);min-height:440px;background:#05030f}
 @media (max-width:770px){.cbx-wrap{margin:-16px -16px -80px}}
 

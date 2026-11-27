@@ -13,6 +13,18 @@ window.AYUDA = {
   /* ====================== APP DEL CELULAR ====================== */
   app: [
     {
+      id: "mapa", i: "map", t: "Mapa 3D del plantel",
+      q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante",
+      pasos: [
+        "Ábrelo en Inicio → <b>Mapa 3D</b> o en <b>Más</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
+        "Toca un edificio y luego <b>Decir qué hay aquí</b>: marca los grupos de áreas que están en él y ponle nombre. Lo que todavía no tiene edificio espera abajo, en amarillo («Por ubicar»).",
+        "Toca un salón para ver sus resguardantes y artículos. En su ficha puedes cambiarlo a otro edificio. Busca un salón, una persona o un marbete arriba y el mapa te lleva.",
+        "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
+        "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
+      ],
+    },
+    {
       id: "empezar", i: "home", t: "Empezar una revisión",
       q: "Lo primero que haces al abrir la app.",
       kw: "empezar iniciar primero comenzar persona resguardante elegir inicio",
@@ -309,6 +321,18 @@ window.AYUDA = {
 
   /* ====================== PORTAL WEB ====================== */
   portal: [
+    {
+      id: "mapa", i: "map", t: "Mapa 3D del plantel",
+      q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante",
+      pasos: [
+        "Ábrelo en el menú, en <b>Inventario → Mapa 3D</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
+        "Toca un edificio y luego <b>Decir qué hay aquí</b>: marca los grupos de áreas que están en él y ponle nombre. Lo que todavía no tiene edificio espera abajo, en amarillo («Por ubicar»).",
+        "Toca un salón para ver sus resguardantes y artículos. En su ficha puedes cambiarlo a otro edificio. Busca un salón, una persona o un marbete arriba y el mapa te lleva.",
+        "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
+        "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
+      ],
+    },
     {
       id: "herramientas", i: "spark", t: "Herramientas: Borrador mágico y Plantillas",
       q: "Limpia documentos sucios y llena tus formatos de Word con los datos del inventario.",

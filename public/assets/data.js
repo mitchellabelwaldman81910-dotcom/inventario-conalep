@@ -43,7 +43,7 @@ async function call(route, body, auth = true) {
     });
   } catch (e) { setOnline(false); throw { code: "unavailable", message: "Sin conexión con el servidor. Revisa tu internet y vuelve a intentarlo." }; }
   setOnline(true);
-  if (route === "foto-get" && r.ok) return r.blob();
+  if ((route === "foto-get" || route === "mapa-foto-get") && r.ok) return r.blob();
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (r.status === 401 && auth) { lostSession(); throw { code: "unauthenticated", message: "Tu sesión venció. Entra de nuevo y repite el cambio." }; }
   if (!r.ok) throw { code: j.code || "error", status: r.status, message: j.error || "El servidor no respondió bien. Intenta de nuevo." };

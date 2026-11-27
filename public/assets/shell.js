@@ -56,7 +56,7 @@ function initLogin() {
 /* ================= BARRA LATERAL Y SUPERIOR ================= */
 const NAV = [
   [null, [["inicio", "home", "Inicio"]]],
-  ["Inventario", [["lista", "list", "Lista completa"], ["resguardantes", "people", "Resguardantes"], ["areas", "map", "Áreas"], ["cerebro", "spark", "Cerebro"]]],
+  ["Inventario", [["lista", "list", "Lista completa"], ["resguardantes", "people", "Resguardantes"], ["areas", "map", "Áreas"], ["cerebro", "spark", "Cerebro"], ["mapa", "map", "Mapa 3D"]]],
   ["Revisión", [["vivo", "pulse", "En vivo"], ["analisis", "chart", "Análisis"], ["salud", "shield", "Salud de los datos"]]],
   ["Herramientas", [["herramientas", "spark", "Borrador y plantillas"], ["biblioteca", "file", "Biblioteca"], ["etiquetas", "qr", "Etiquetas QR"], ["importar", "upload", "Importar Excel"], ["historial", "clock", "Bitácora"]]],
 ];

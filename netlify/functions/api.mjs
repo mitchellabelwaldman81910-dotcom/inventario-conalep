@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 export const config = { path: "/api/*" };
 
-const COLS = new Set(["inv", "cambios", "marcas", "fotos", "bajas", "plantillas"]);
+const COLS = new Set(["inv", "cambios", "marcas", "fotos", "bajas", "plantillas", "mapa"]);
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const TOK_RE = /^m[A-Za-z0-9]{1,40}$/, FID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const NB = 64;
@@ -238,6 +238,12 @@ async function dbOp(s, user, b) {
       data.by = user.id;
       data.at = Date.now();
     }
+    if (p.col === "mapa") {
+      // el plano de la escuela: qué hay en cada edificio, puntos de GPS y el índice de fotos (las fotos van aparte)
+      if (JSON.stringify(data).length > 400_000) return fail(413, "quota_exceeded", "El plano es demasiado grande");
+      data.by = user.id;
+      data.at = Date.now();
+    }
     if (p.col === "plantillas") {
       if (JSON.stringify(data).length > 3_000_000) return fail(413, "quota_exceeded", "La plantilla es demasiado grande");
       data.by = user.id;
@@ -323,6 +329,26 @@ async function fotoGet(s, b) {
   if (!buf) return fail(404, "not_found", "No existe esa foto");
   return new Response(buf, { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600" } });
 }
+/* ---------- fotos de los edificios del mapa (JPEG en Blobs; el índice vive en el plano "mapa/plano") ---------- */
+const BID_RE = /^[a-z0-9]{1,16}$/;
+async function mapaFotoPut(s, user, b) {
+  const bid = String(b.bid || ""), id = String(b.id || "");
+  if (!BID_RE.test(bid) || !FID_RE.test(id)) return fail(400, "invalid_argument", "Datos no válidos");
+  const b64 = String(b.data || "").replace(/^data:image\/jpeg;base64,/, "");
+  if (b64.length > 2_200_000) return fail(413, "quota_exceeded", "La foto es demasiado grande");
+  const bytes = Buffer.from(b64, "base64");
+  if (bytes.length < 100 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
+    return fail(400, "invalid_argument", "Solo se aceptan fotos JPEG");
+  await s.set("mapab/" + bid + "/" + id, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  return json({ ok: true, id, by: user.id, at: Date.now() });
+}
+async function mapaFotoGet(s, b) {
+  const bid = String(b.bid || ""), id = String(b.id || "");
+  if (!BID_RE.test(bid) || !FID_RE.test(id)) return fail(400, "invalid_argument", "Datos no válidos");
+  const buf = await s.get("mapab/" + bid + "/" + id, { type: "arrayBuffer" });
+  if (!buf) return fail(404, "not_found", "No existe esa foto");
+  return new Response(buf, { status: 200, headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" } });
+}
 async function fotoEdit(s, user, b) {
   const tok = String(b.tok || ""), id = String(b.id || "");
   if (!TOK_RE.test(tok) || !FID_RE.test(id)) return fail(400, "invalid_argument", "Datos no válidos");
@@ -398,6 +424,8 @@ export default async (req) => {
     if (route === "foto-get") return await fotoGet(s, body);
     if (route === "foto-edit") return await fotoEdit(s, user, body);
     if (route === "foto-del") return await fotoDel(s, user, body);
+    if (route === "mapa-foto-put") return await mapaFotoPut(s, user, body);
+    if (route === "mapa-foto-get") return await mapaFotoGet(s, body);
     if (route === "audit") {
       if (!user.admin) return fail(403, "forbidden", "Solo el administrador");
       return json({ log: (await s.get("audit/log", { type: "json" })) || [] });

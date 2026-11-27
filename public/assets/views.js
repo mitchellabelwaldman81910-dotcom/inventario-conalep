@@ -997,5 +997,29 @@ U.route("cerebro", () => {
   };
 });
 
+/* ================= MAPA 3D: la escuela como maqueta ================= */
+U.route("mapa", () => {
+  const el = h(`<div class="mpx-wrap"></div>`); let ctl = null, sig = -1;
+  const planLocal = () => { try { return JSON.parse(localStorage.getItem("cnlp_mapa_plan") || "null"); } catch (e) { return null; } };
+  let saveT = 0;
+  const savePlan = (p) => { try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(p)); } catch (e) {} clearTimeout(saveT); saveT = setTimeout(() => { D.call("db", { op: "set", path: "mapa/plano", data: p }).catch((e) => U.fail(e)); }, 400); };
+  const fid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const data = () => {
+    const pl = {}, al = {};
+    const items = D.items.map((it) => {
+      const a = it.ar || ""; if (!(it.rc in pl)) pl[it.rc] = U.nm(it.rc); if (!(a in al)) al[a] = a ? U.txt(a) : "Sin área";
+      const m = it.mark, s = !m ? 0 : m.e === "no" ? 4 : m.e === "si" ? ({ B: 1, R: 2, M: 3 }[m.c || "B"] || 1) : 0;
+      return { k: it.tok, mb: it.mb, ds: U.txt(it.ds), p: it.rc, a, s, baja: false };
+    });
+    return { items, pl, al };
+  };
+  return {
+    el, title: "Mapa 3D",
+    after() { if (!window.Mapa) { el.innerHTML = U.empty("search", "No se pudo cargar el mapa", "Recarga la página."); return; } ctl = Mapa.mount(el, data(), { no: [4], motion: !document.documentElement.classList.contains("lessmo"), nf: B.int, plan: planLocal(), onPlan: savePlan, fotoGet: async (bid, id) => URL.createObjectURL(await D.call("mapa-foto-get", { bid, id })), fotoPut: async (bid, data) => { const id = fid(); await D.call("mapa-foto-put", { bid, id, data }); return id; }, onOpen: (kind, key) => { if (kind === "per") U.go("#/resguardante/" + encodeURIComponent(key)); else if (kind === "area") U.go(qLink('area:"' + key + '"')); else if (kind === "item") S.openItem(key); } }); sig = D.rev;
+      D.call("db", { op: "get", path: "mapa/plano" }).then((r) => { if (r && r.exists && r.data && ctl) { try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(r.data)); } catch (e) {} ctl.setPlan(r.data); } }).catch(() => {}); },
+    update: U.debounce(() => { if (ctl && D.rev !== sig) { sig = D.rev; ctl.setData(data()); } }, 4000),
+  };
+});
+
 S.start();
 })();

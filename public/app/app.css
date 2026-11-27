@@ -1074,6 +1074,10 @@ h1,h2{text-wrap:balance}
 
 /* ---- v18: cerebro ---- */
 .pg.cb-pg{position:absolute;inset:0;padding:0;min-height:0;overflow:hidden;background:#05030f}
+.pg.mp-pg{position:absolute;inset:0;padding:0;min-height:0;overflow:hidden;background:#061110}
+.qa-b.mpq{background:linear-gradient(135deg,#0c3b33,#14906a);color:#fff;border-color:transparent;box-shadow:0 6px 20px rgba(20,160,120,.3)}
+.qa-b.mpq small{color:#c9f5e6}
+.qa-b.mpq .ic{color:#fff}
 .qa-b.cbq{background:linear-gradient(135deg,#2a1260,#5a22b8);color:#fff;border-color:transparent;box-shadow:0 6px 20px rgba(110,60,220,.35)}
 .qa-b.cbq small{color:#ddcdff}
 .qa-b.cbq .ic{color:#fff}
