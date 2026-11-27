@@ -3403,7 +3403,7 @@ VIEWS.mapa = {
     if (!window.Mapa) { pg.innerHTML = `<div class="empty">No se pudo cargar el mapa. Cierra y abre la app con internet.</div>`; return; }
     try {
       MP.ctl = Mapa.mount(pg, cbData(), {
-        no: [2], motion: FX.motion, nf: fmtN, plan: mpPlan(), onPlan: mpSave,
+        no: [2], motion: FX.motion, nf: fmtN, plan: mpPlan(), onPlan: mpSave, link: (kind, key) => location.origin + "/#/mapa?" + new URLSearchParams({ k: kind, v: key }).toString(),
         fotoGet: async (bid, id) => URL.createObjectURL(await (await C.api("mapa-foto-get", { bid, id })).blob()),
         fotoPut: async (bid, data) => { const id = mpFid(); await C.api("mapa-foto-put", { bid, id, data }); return id; },
         onOpen: (kind, key) => { if (kind === "per") go("per", key); else if (kind === "area") go("room", key); else if (kind === "item") openItem(key, ""); },

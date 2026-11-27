@@ -1,12 +1,15 @@
-/* Mapa 3D · CONALEP Chetumal como maqueta real: terreno, edificios, salones, resguardantes y artículos (app y portal).
+/* Mapa 3D · CONALEP Chetumal como maqueta real (app del celular y portal).
+   Sirve para que cualquiera —sobre todo quien llega nuevo, como los chavos de servicio social— encuentre cada área:
+   directorio de lugares, «cómo llegar» con ruta dibujada e indicaciones, planta baja/alta, referencias y fotos,
+   puntos útiles (baños, salidas…), brújula, ubicación por GPS, ruta de revisión y compartir un lugar.
    Motor propio en canvas 2D (proyección isométrica con giro libre), sin librerías.
-   El terreno y los edificios están calcados de la vista satelital del plantel; qué hay en cada edificio lo decide
-   el equipo desde el propio mapa y se guarda compartido (plan).
    Mapa.mount(el, datos, opciones) → { setData, setPlan, focus(kind,key), stats, destroy }
    datos = { items:[{k, mb, ds, p, a, s, baja}], pl:{personaKey:nombre}, al:{areaKey:nombre} }
      s = 0 sin revisar · si el índice está en opciones.no → «no está» · cualquier otro → presente
-   plan  = { asg:{edificio:[zona]}, room:{areaKey:edificio}, names:{edificio:nombre}, geo:{pts:[{lat,lon,x,y,acc}]}, fotos:{edificio:[{id,at,by}]} }
-   opciones = { no:[2], plan, onPlan(plan), motion, nf(n), onOpen(kind,key), fotoGet(bid,id)→Promise<url>, fotoPut(bid,dataUrl)→Promise<id> } */
+   plan  = { asg:{edificio:[zona]}, room:{areaKey:edificio}, names:{edificio:nombre}, geo:{pts:[…]}, fotos:{id:[{id,at}]},
+             info:{areaKey:{p:0|1, ref:""}}, poi:[{id,t,n,nota,x,y}] }
+   opciones = { no:[2], plan, onPlan(plan), motion, nf(n), onOpen(kind,key), fotoGet(bid,id)→Promise<url>,
+                fotoPut(bid,dataUrl)→Promise<id>, link(kind,key)→url, start:{kind,key} } */
 (() => {
 "use strict";
 const TAU = Math.PI * 2;
@@ -18,6 +21,8 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 const rgb = (c, k) => { k = k == null ? 1 : k; return `rgb(${clamp(Math.round(c[0] * k), 0, 255)},${clamp(Math.round(c[1] * k), 0, 255)},${clamp(Math.round(c[2] * k), 0, 255)})`; };
 const hue = (s) => { let h = 7; s = String(s); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h % 360; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const rid = (key) => { let h = 2166136261; key = String(key); for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return "r" + h.toString(36); };
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /* ---------- el plantel (calcado de la vista satelital; 1 m ≈ 4 unidades, norte arriba) ---------- */
 const PXU = 0.68, OX = 100, OY = 430, UPM = 4;
@@ -50,6 +55,24 @@ const CAMPUS = {
     { id: "e12", n: "Caseta", r: R(343, 1372, 390, 1418), c: "#8c9496", h: 10 },
   ],
   arboles: [[365, 660, 34], [590, 525, 30], [300, 1030, 34], [380, 1020, 30], [560, 1010, 34], [580, 1110, 34], [420, 1225, 34], [650, 1400, 28], [160, 1060, 38], [150, 1500, 28], [660, 1525, 24], [650, 860, 28], [450, 840, 24], [320, 880, 20], [600, 1240, 22], [680, 1230, 20], [140, 900, 28], [500, 800, 22], [130, 640, 26], [700, 690, 20], [250, 1010, 26], [120, 1350, 26]].map((t) => { const p = W(t[0], t[1]); return [p[0], p[1], t[2] * PXU]; }),
+  /* andadores por donde se camina (para «cómo llegar»); el nodo 0 es la entrada principal */
+  nodos: [
+    [380, 448, "la entrada principal"], [440, 565, "el paso entre la nave de lámina y la cafetería"], [440, 672, "la orilla norte de la plaza"],
+    [372, 770, "el centro de la plaza"], [468, 840, "la esquina sureste de la plaza"], [468, 940, "el pasillo oriente"],
+    [468, 1048, "el pasillo oriente"], [468, 1180, "el pasillo oriente"], [468, 1318, "el final del pasillo oriente"],
+    [330, 885, "la orilla sur de la plaza"], [300, 1040, "el pasillo entre el edificio poniente y el domo"], [410, 1040, "el cruce junto al domo"],
+    [410, 1180, "el costado del domo"], [410, 1290, "el frente del edificio blanco"], [420, 1450, "el campo"],
+    [300, 668, "el frente de la nave de lámina"], [230, 885, "la orilla de la cancha"], [150, 950, "el andador poniente"], [150, 1040, "el andador poniente"],
+  ].map((n) => { const p = W(n[0], n[1]); return { x: p[0], y: p[1], n: n[2] }; }),
+  andadores: [[0, 1], [1, 2], [2, 15], [2, 3], [15, 3], [3, 4], [2, 4], [3, 9], [9, 4], [4, 5], [5, 6], [6, 7], [7, 8], [9, 16], [16, 15], [16, 17], [17, 18], [18, 10], [10, 11], [11, 6], [11, 12], [12, 13], [13, 8], [13, 14]],
+};
+const ENTRADA = CAMPUS.nodos[0];
+
+/* ---------- puntos útiles que el equipo puede agregar ---------- */
+const POI = {
+  bano: { n: "Baños", e: "🚻" }, agua: { n: "Bebedero", e: "🚰" }, escalera: { n: "Escaleras", e: "🪜" }, salida: { n: "Salida", e: "🚪" },
+  reunion: { n: "Punto de reunión", e: "🟢" }, extintor: { n: "Extintor", e: "🧯" }, enfermeria: { n: "Enfermería", e: "⛑️" },
+  oficina: { n: "Oficina", e: "🏢" }, otro: { n: "Otro lugar", e: "📍" },
 };
 
 /* ---------- grupos de áreas (para ubicarlas de golpe) ---------- */
@@ -104,87 +127,174 @@ function geoFit(pts) {
 }
 const geoTo = (f, lat, lon) => { const g = enu(lat, lon, f.o); return [f.a[0] * g[0] - f.a[1] * g[1] + f.b[0], f.a[0] * g[1] + f.a[1] * g[0] + f.b[1]]; };
 
+/* ---------- rutas a pie por los andadores ---------- */
+const GRAPH = (() => {
+  const N = CAMPUS.nodos, adj = N.map(() => []);
+  for (const [a, b] of CAMPUS.andadores) { const d = dist([N[a].x, N[a].y], [N[b].x, N[b].y]); adj[a].push([b, d]); adj[b].push([a, d]); }
+  return adj;
+})();
+function dijkstra(src) {
+  const N = CAMPUS.nodos.length, d = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false); d[src] = 0;
+  for (let k = 0; k < N; k++) { let u = -1; for (let i = 0; i < N; i++) if (!done[i] && (u < 0 || d[i] < d[u])) u = i; if (u < 0 || d[u] === Infinity) break; done[u] = true; for (const [v, w] of GRAPH[u]) if (d[u] + w < d[v]) { d[v] = d[u] + w; prev[v] = u; } }
+  return { d, prev };
+}
+const nearRect = (r, p) => [clamp(p[0], r.x0, r.x1), clamp(p[1], r.y0, r.y1)];
+/* destino: { rect } o { pt }; origen: punto (GPS) o la entrada */
+function route(from, to) {
+  const N = CAMPUS.nodos;
+  let s = 0, startPt = [ENTRADA.x, ENTRADA.y], startName = "la entrada principal";
+  if (from) { let best = 0; for (let i = 1; i < N.length; i++) if (dist(from, [N[i].x, N[i].y]) < dist(from, [N[best].x, N[best].y])) best = i; s = best; startPt = from; startName = "donde estás"; }
+  const { d, prev } = dijkstra(s);
+  const endOf = (i) => (to.rect ? nearRect(to.rect, [N[i].x, N[i].y]) : to.pt);
+  // el último tramo fuera del andador «cuesta» más, para que la ruta llegue por los pasillos y no atraviese edificios
+  let t = 0, tc = Infinity; for (let i = 0; i < N.length; i++) { const c = d[i] + 4 * dist([N[i].x, N[i].y], endOf(i)); if (c < tc) { tc = c; t = i; } }
+  const ids = []; for (let i = t; i >= 0; i = prev[i]) { ids.unshift(i); if (i === s) break; }
+  const pts = [startPt].concat(ids.map((i) => [N[i].x, N[i].y])), end = endOf(t); pts.push(end);
+  const clean = [pts[0]], names = [startName]; ids.forEach((i, k) => { if (dist(clean[clean.length - 1], pts[k + 1]) > 2) { clean.push(pts[k + 1]); names.push(N[i].n); } }); if (dist(clean[clean.length - 1], end) > 1) { clean.push(end); names.push(""); }
+  let len = 0; for (let i = 1; i < clean.length; i++) len += dist(clean[i - 1], clean[i]);
+  return { pts: clean, names, m: len / UPM, end };
+}
+function indicaciones(r, destName, target, extra) {
+  const P = r.pts, st = [];
+  const first = r.names[1] || destName.toLowerCase();
+  st.push(r.names[0] === "donde estás" ? "Desde donde estás, camina hacia " + first + "." : "Entra por la entrada principal (sobre la avenida) y camina hacia " + first + ".");
+  let said = first;
+  for (let i = 1; i < P.length - 1; i++) {
+    const a = [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]], b = [P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]];
+    const ang = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]) * 180 / Math.PI, nm = r.names[i];
+    if (Math.abs(ang) < 30) { const nx = r.names[i + 1]; if (i === P.length - 2 || !nx || nx === said || nx === nm) continue; st.push(`Sigue derecho hacia ${nx}.`); said = nx; continue; }
+    st.push(`En ${nm}, ${Math.abs(ang) > 140 ? "da la vuelta" : "gira a la " + (ang > 0 ? "derecha" : "izquierda")}.`); said = nm;
+  }
+  // de qué lado queda el destino al llegar
+  const n = P.length, last = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], c = target;
+  const tv = [c[0] - P[n - 1][0], c[1] - P[n - 1][1]], cr = last[0] * tv[1] - last[1] * tv[0], dt = last[0] * tv[0] + last[1] * tv[1];
+  const lado = Math.hypot(tv[0], tv[1]) < 6 || Math.abs(Math.atan2(cr, dt)) < 0.6 ? "enfrente de ti" : cr > 0 ? "a tu derecha" : "a tu izquierda";
+  st.push(`${destName} queda ${lado}.`);
+  if (extra) for (const x of extra) if (x) st.push(x);
+  return st;
+}
+
 /* ---------- estilos ---------- */
 const CSS = `
 .mpx{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#12302c 0%,#0a1a19 55%,#061110 100%);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;color:#e8f4ef;font-family:inherit}
 .mpx canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
-.mpx button,.mpx input,.mpx select{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+.mpx button,.mpx input,.mpx select,.mpx textarea{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 .mpx button{background:none;border:0;cursor:pointer}
 .mpx button:disabled{opacity:.45;cursor:default}
-.mpx-top{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:560px}
+.mpx :focus-visible{outline:2px solid #8ff0c8;outline-offset:2px}
+.mpx-top{position:absolute;left:10px;right:62px;top:10px;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:560px}
 .mpx-top>*{pointer-events:auto}
-.mpx-find{display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;height:46px;border-radius:14px;background:rgba(8,26,24,.8);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(120,230,190,.22)}
+.mpx-find{display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;height:46px;border-radius:14px;background:rgba(8,26,24,.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(120,230,190,.22)}
 .mpx-find input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:16px;color:#f1fbf7;height:44px}
 .mpx-find input::placeholder{color:rgba(200,235,222,.55)}
 .mpx-find button{width:40px;height:40px;border-radius:10px;color:rgba(200,235,222,.8);font-size:18px}
-.mpx-res{border-radius:14px;background:rgba(8,26,24,.95);border:1px solid rgba(120,230,190,.22);max-height:44vh;overflow:auto;-webkit-overflow-scrolling:touch}
+.mpx-res{border-radius:14px;background:rgba(8,26,24,.96);border:1px solid rgba(120,230,190,.22);max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
 .mpx-res[hidden]{display:none}
 .mpx-res button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;min-height:48px;padding:6px 14px;border-bottom:1px solid rgba(120,230,190,.1)}
 .mpx-res button:last-child{border-bottom:0}
 .mpx-res b{display:block;font-size:14px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .mpx-res small{display:block;font-size:12px;color:rgba(200,235,222,.7);line-height:1.3}
-.mpx-res i{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;background:rgba(120,230,190,.14);color:#8ff0c8}
+.mpx-res i{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:rgba(120,230,190,.14);color:#8ff0c8}
 .mpx-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.mpx-modes{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(8,26,24,.8);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(120,230,190,.22)}
-.mpx-modes button{min-height:36px;padding:0 13px;border-radius:999px;font-size:13.5px;color:rgba(214,240,230,.85)}
-.mpx-modes button[aria-pressed=true]{background:#1fbf84;color:#04231a;font-weight:700}
-.mpx-chip{min-height:36px;padding:0 13px;border-radius:999px;font-size:13px;font-weight:600;background:#2a6fdb;color:#fff;box-shadow:0 4px 18px rgba(42,111,219,.45)}
+.mpx-seg{display:flex;gap:3px;padding:3px;border-radius:999px;background:rgba(8,26,24,.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(120,230,190,.22)}
+.mpx-seg[hidden]{display:none}
+.mpx-seg button{min-height:34px;padding:0 12px;border-radius:999px;font-size:13px;color:rgba(214,240,230,.85)}
+.mpx-seg button[aria-pressed=true]{background:#1fbf84;color:#04231a;font-weight:700}
+.mpx-chip{min-height:34px;padding:0 13px;border-radius:999px;font-size:13px;font-weight:600;background:#2a6fdb;color:#fff;box-shadow:0 4px 18px rgba(42,111,219,.45)}
 .mpx-chip[hidden]{display:none}
-.mpx-hint{font-size:13px;line-height:1.35;padding:9px 12px;border-radius:12px;background:rgba(241,192,75,.95);color:#2a1d00;display:flex;gap:8px;align-items:flex-start}
+.mpx-hint{font-size:13px;line-height:1.35;padding:9px 12px;border-radius:12px;background:rgba(241,192,75,.96);color:#2a1d00;display:flex;gap:8px;align-items:flex-start}
 .mpx-hint[hidden]{display:none}
 .mpx-hint span{flex:1}.mpx-hint button{flex:none;font-weight:700;padding:0 4px;min-height:24px}
-.mpx-z{position:absolute;right:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px}
-.mpx-z button{width:44px;height:44px;border-radius:50%;font-size:22px;line-height:1;background:rgba(8,26,24,.8);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(120,230,190,.25);display:grid;place-items:center}
+.mpx-z{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.mpx-z button{width:44px;height:44px;border-radius:50%;font-size:20px;line-height:1;background:rgba(8,26,24,.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(120,230,190,.25);display:grid;place-items:center;font-weight:700}
 .mpx-z button[aria-pressed=true]{background:#1fbf84;color:#04231a}
 .mpx-z button.gps[aria-pressed=true]{background:#2a6fdb;color:#fff}
 .mpx-z button svg{width:21px;height:21px}
-.mpx-leg{position:absolute;left:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:3px;font-size:12px;color:rgba(214,240,230,.85);padding:8px 10px;border-radius:12px;background:rgba(8,26,24,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(120,230,190,.16);pointer-events:none}
+.mpx-z .dim{font-size:12.5px;letter-spacing:.02em}
+.mpx-compass svg{width:26px;height:26px;transition:transform .12s linear}
+.mpx-dock{position:absolute;left:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:flex-end}
+.mpx-dock>button{min-height:46px;padding:0 16px;border-radius:999px;font-size:15px;font-weight:700;background:#1fbf84;color:#04231a;box-shadow:0 6px 22px rgba(0,0,0,.4);display:flex;align-items:center;gap:8px}
+.mpx-dock>button.sec{background:rgba(8,26,24,.86);color:#e2f7ee;border:1px solid rgba(120,230,190,.3)}
+.mpx-dock svg{width:19px;height:19px}
+.mpx-leg{display:flex;flex-direction:column;gap:3px;font-size:12px;color:rgba(214,240,230,.85);padding:8px 10px;border-radius:12px;background:rgba(8,26,24,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(120,230,190,.16);pointer-events:none}
 .mpx-leg span{display:flex;align-items:center;gap:7px}.mpx-leg u{width:11px;height:11px;border-radius:3px;display:inline-block}
-.mpx-card{position:absolute;left:10px;right:66px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:520px;max-height:58%;display:flex;flex-direction:column;border-radius:18px;background:rgba(7,22,21,.95);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(120,230,190,.3);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.mpx-card{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:460px;max-height:62%;display:flex;flex-direction:column;border-radius:18px;background:rgba(7,22,21,.96);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(120,230,190,.3);box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:2}
+.mpx-card.tall{max-height:78%}
 .mpx-card[hidden]{display:none}
 .mpx-ch{display:flex;align-items:flex-start;gap:8px;padding:12px 8px 8px 14px}
-.mpx-ch div{flex:1;min-width:0}.mpx-ch b{display:block;font-size:16px;line-height:1.25;overflow-wrap:anywhere}.mpx-ch small{display:block;font-size:12.5px;color:rgba(200,235,222,.72);margin-top:2px}
-.mpx-ch button{width:40px;height:40px;border-radius:50%;font-size:18px;color:rgba(214,240,230,.8)}
+.mpx-ch div{flex:1;min-width:0}.mpx-ch b{display:block;font-size:16.5px;line-height:1.25;overflow-wrap:anywhere}.mpx-ch small{display:block;font-size:12.5px;color:rgba(200,235,222,.75);margin-top:2px;line-height:1.35}
+.mpx-ch button{width:40px;height:40px;border-radius:50%;font-size:18px;color:rgba(214,240,230,.8);flex:none}
+.mpx-ch .back{font-size:20px}
 .mpx-st{display:flex;gap:6px;padding:0 14px 8px;flex-wrap:wrap}
 .mpx-st span{font-size:12.5px;padding:4px 9px;border-radius:999px;background:rgba(120,230,190,.12)}
-.mpx-st .ok{background:rgba(47,207,138,.2);color:#7ff0bd}.mpx-st .no{background:rgba(255,106,106,.2);color:#ff9d9d}
+.mpx-st .ok{background:rgba(47,207,138,.2);color:#7ff0bd}.mpx-st .no{background:rgba(255,106,106,.2);color:#ff9d9d}.mpx-st .up{background:rgba(42,111,219,.25);color:#b8d3ff}
 .mpx-bd{overflow:auto;-webkit-overflow-scrolling:touch;padding:0 8px 8px;border-top:1px solid rgba(120,230,190,.12)}
-.mpx-bd h4{margin:10px 6px 4px;font-size:12px;font-weight:600;letter-spacing:.02em;color:rgba(200,235,222,.7)}
-.mpx-bd p{margin:8px 6px;font-size:13.5px;line-height:1.45;color:rgba(222,244,235,.88)}
-.mpx-bd ol{margin:6px 0 6px 4px;padding-left:20px;font-size:13.5px;line-height:1.5;color:rgba(222,244,235,.9)}
+.mpx-bd h4{margin:12px 6px 4px;font-size:12px;font-weight:600;letter-spacing:.02em;color:rgba(200,235,222,.72)}
+.mpx-bd p{margin:8px 6px;font-size:14px;line-height:1.45;color:rgba(222,244,235,.9)}
+.mpx-bd .ref{margin:8px 6px;padding:9px 11px;border-radius:12px;background:rgba(241,192,75,.12);border:1px solid rgba(241,192,75,.3);font-size:14px;line-height:1.4;color:#ffe7ad}
+.mpx-bd ol{margin:6px 0 6px 4px;padding-left:22px;font-size:14px;line-height:1.5;color:rgba(222,244,235,.92)}
+.mpx-bd ol li{margin:3px 0}
 .mpx-bd .it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:44px;padding:5px 8px;border-radius:10px}
 .mpx-bd .it:active,.mpx-bd .it:hover{background:rgba(120,230,190,.1)}
-.mpx-bd .it em{flex:none;width:12px;height:12px;border-radius:50%}
+.mpx-bd .it em{flex:none;width:12px;height:12px;border-radius:50%;font-style:normal}
+.mpx-bd .it .ico{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(120,230,190,.12);font-size:15px}
 .mpx-bd .it span{flex:1;min-width:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
-.mpx-bd .it small{flex:none;font-size:12px;color:rgba(200,235,222,.65)}
+.mpx-bd .it small{flex:none;font-size:12px;color:rgba(200,235,222,.68)}
+.mpx-bd .it span small{display:block;font-size:12px;color:rgba(200,235,222,.62)}
+.mpx-bd .bh{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:50px;padding:6px 8px;border-radius:12px;margin-top:4px;background:rgba(120,230,190,.06)}
+.mpx-bd .bh b{flex:1;font-size:14.5px}.mpx-bd .bh small{font-size:12px;color:rgba(200,235,222,.7)}
+.mpx-bd .bar{height:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin:2px 6px 6px}.mpx-bd .bar i{display:block;height:100%;background:#2fcf8a}
 .mpx-bd label.it{cursor:pointer}.mpx-bd label.it input{width:20px;height:20px;accent-color:#1fbf84;flex:none}
 .mpx-bd .fld{display:flex;flex-direction:column;gap:4px;margin:8px 6px}
-.mpx-bd .fld span{font-size:12px;color:rgba(200,235,222,.7)}
-.mpx-bd .fld input,.mpx-bd .fld select{height:42px;border-radius:10px;border:1px solid rgba(120,230,190,.28);background:rgba(255,255,255,.06);padding:0 10px;font-size:16px;color:#f1fbf7}
+.mpx-bd .fld span{font-size:12px;color:rgba(200,235,222,.72)}
+.mpx-bd .fld input,.mpx-bd .fld select,.mpx-bd .fld textarea{min-height:42px;border-radius:10px;border:1px solid rgba(120,230,190,.28);background:rgba(255,255,255,.06);padding:8px 10px;font-size:16px;color:#f1fbf7}
+.mpx-bd .fld textarea{min-height:70px;resize:vertical;line-height:1.4}
 .mpx-bd .fld select option{color:#0b1a18}
+.mpx-bd .seg2{display:flex;gap:6px;margin:8px 6px}.mpx-bd .seg2 button{flex:1;min-height:40px;border-radius:10px;background:rgba(120,230,190,.1);font-size:14px}
+.mpx-bd .seg2 button[aria-pressed=true]{background:#1fbf84;color:#04231a;font-weight:700}
+.mpx-bd .pois{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px}
+.mpx-bd .pois button{min-height:56px;border-radius:12px;background:rgba(120,230,190,.08);font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
+.mpx-bd .pois button span{font-size:20px}.mpx-bd .pois button[aria-pressed=true]{background:#1fbf84;color:#04231a;font-weight:700}
 .mpx-ph{display:flex;gap:8px;overflow-x:auto;padding:4px 6px 8px;-webkit-overflow-scrolling:touch}
 .mpx-ph button{flex:none;width:84px;height:84px;border-radius:12px;overflow:hidden;background:rgba(120,230,190,.1);border:1px dashed rgba(120,230,190,.35);display:grid;place-items:center;font-size:12.5px;color:#bff3dd;text-align:center;line-height:1.2;padding:4px}
 .mpx-ph button.th{border:0;padding:0}.mpx-ph img{width:100%;height:100%;object-fit:cover;display:block}
 .mpx-act{display:flex;gap:8px;padding:8px 14px 12px;flex-wrap:wrap}
-.mpx-act button{flex:1;min-height:42px;border-radius:12px;font-size:14px;font-weight:600;background:#1fbf84;color:#04231a;padding:0 10px}
-.mpx-act button.sec{background:rgba(120,230,190,.14);color:#d9f6ea}
+.mpx-act button{flex:1 1 auto;min-height:44px;border-radius:12px;font-size:14px;font-weight:700;background:#1fbf84;color:#04231a;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:6px}
+.mpx-act button.sec{background:rgba(120,230,190,.14);color:#d9f6ea;font-weight:600}
 .mpx-act button.blue{background:#2a6fdb;color:#fff}
+.mpx-act button.bad{background:rgba(255,106,106,.18);color:#ffb3b3;font-weight:600}
+.mpx-act svg{width:17px;height:17px}
 .mpx-tip{position:absolute;pointer-events:none;padding:4px 9px;border-radius:8px;background:rgba(5,16,15,.92);border:1px solid rgba(120,230,190,.3);font-size:12.5px;white-space:nowrap;transform:translate(-50%,-130%)}
 .mpx-tip[hidden]{display:none}
-.mpx-view{position:absolute;inset:0;background:rgba(0,0,0,.92);display:grid;place-items:center;z-index:3}
+.mpx-view{position:absolute;inset:0;background:rgba(0,0,0,.92);display:grid;place-items:center;z-index:5}
 .mpx-view[hidden]{display:none}
 .mpx-view img{max-width:100%;max-height:100%;object-fit:contain}
 .mpx-view button{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:10px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.14);font-size:20px}
-@media (max-width:520px){.mpx-card{right:10px;bottom:calc(66px + env(safe-area-inset-bottom,0px))}.mpx-leg{display:none}}
+.mpx-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);padding:9px 14px;border-radius:12px;background:#f4fffa;color:#07231b;font-size:13.5px;font-weight:600;box-shadow:0 8px 26px rgba(0,0,0,.4);z-index:6;max-width:86%;text-align:center}
+.mpx-toast[hidden]{display:none}
+@media (min-width:760px){.mpx-card{left:auto;right:64px;top:10px;bottom:auto;max-height:calc(100% - 20px);width:400px}.mpx-card.tall{max-height:calc(100% - 20px)}.mpx-top{right:auto;width:min(520px,calc(100% - 560px));min-width:300px}}
+@media (max-width:759px){.mpx-dock .mpx-leg{display:none}}
+@media (prefers-reduced-motion:reduce){.mpx-compass svg{transition:none}}
 `;
 let cssOn = false;
 const injectCss = () => { if (cssOn) return; cssOn = true; const s = document.createElement("style"); s.textContent = CSS; document.head.appendChild(s); };
 
 const C_PEND = hex("#5f7684"), C_OK = hex("#2fcf8a"), C_NO = hex("#ff6a6a"), C_LOW = hex("#2f9aa6"), C_HI = hex("#ffb347"), C_BAJA = hex("#f1c04b");
-const CW = 46, CD = 38, GAP = 5, PAD = 9, PLATE = 3, IPAD = 3, IGAP = 2;
+const CW = 46, CD = 38, GAP = 5, PAD = 9, PLATE = 3, IPAD = 3, IGAP = 2, FLOOR0 = 13, SLAB = 2;
 const roomH = (n) => 9 + Math.min(64, 8.5 * Math.log2(1 + n));
-const IC_ROT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
-const IC_GPS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+const SVG = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const IC = {
+  gps: SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+  list: SVG('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'),
+  walk: SVG('<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 2v5M7 11l3-3 4 1 2 3 3 1"/>'),
+  share: SVG('<path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v12M7 8l5-5 5 5"/>'),
+  edit: SVG('<path d="M4 20h4L19 9l-4-4L4 16v4Z"/>'),
+  pin: SVG('<path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  fit: SVG('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  route: SVG('<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>'),
+  dl: SVG('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'),
+  compass: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15.5 12h-7Z" fill="#ff6a6a"/><path d="M12 22 8.5 12h7Z" fill="#d9f6ea"/><circle cx="12" cy="12" r="1.6" fill="#07231b"/></svg>',
+};
 
 function mount(el, data, opts) {
   injectCss(); opts = opts || {};
@@ -193,24 +303,27 @@ function mount(el, data, opts) {
   const motion = opts.motion !== false;
   el.innerHTML = "";
   const root = document.createElement("div"); root.className = "mpx";
-  root.innerHTML = `<canvas tabindex="0" role="img" aria-label="Mapa 3D del plantel con sus edificios, salones, resguardantes y artículos. Arrastra para girar, pellizca para acercar, toca un edificio o salón para ver qué tiene."></canvas>
-    <div class="mpx-top"><div class="mpx-find"><input type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar salón, persona o marbete" aria-label="Buscar en el mapa"><button type="button" data-a="clr" aria-label="Borrar búsqueda" hidden>✕</button></div><div class="mpx-res" hidden></div>
-      <div class="mpx-row"><div class="mpx-modes" role="group" aria-label="Colorear por"><button type="button" data-m="rev" aria-pressed="true">Revisión</button><button type="button" data-m="cant" aria-pressed="false">Cantidad</button><button type="button" data-m="baja" aria-pressed="false">Bajas</button></div><button type="button" class="mpx-chip" data-a="here" hidden></button></div>
+  root.innerHTML = `<canvas tabindex="0" role="img" aria-label="Mapa 3D del plantel con sus edificios, salones y puntos útiles. Usa «Lugares» para la lista completa."></canvas>
+    <div class="mpx-top"><div class="mpx-find"><input type="search" enterkeyhint="search" autocomplete="off" placeholder="¿A dónde vas? Salón, persona o marbete" aria-label="Buscar en el mapa"><button type="button" data-a="clr" aria-label="Borrar búsqueda" hidden>✕</button></div><div class="mpx-res" hidden></div>
+      <div class="mpx-row"><div class="mpx-seg" role="group" aria-label="Colorear por"><button type="button" data-m="rev" aria-pressed="true">Revisión</button><button type="button" data-m="cant" aria-pressed="false">Cantidad</button><button type="button" data-m="baja" aria-pressed="false">Bajas</button></div>
+        <div class="mpx-seg" data-floors hidden role="group" aria-label="Planta"><button type="button" data-fl="all" aria-pressed="true">Todo</button><button type="button" data-fl="0" aria-pressed="false">P. baja</button><button type="button" data-fl="1" aria-pressed="false">P. alta</button></div>
+        <button type="button" class="mpx-chip" data-a="here" hidden></button></div>
       <div class="mpx-hint" hidden><span></span><button type="button" data-a="hint" aria-label="Cerrar aviso">✕</button></div></div>
     <div class="mpx-tip" hidden></div>
-    <div class="mpx-leg"></div>
-    <div class="mpx-z"><button type="button" data-a="zi" aria-label="Acercar">+</button><button type="button" data-a="zo" aria-label="Alejar">−</button><button type="button" data-a="spin" aria-label="Girar solo" aria-pressed="false">${IC_ROT}</button><button type="button" class="gps" data-a="gps" aria-label="Mi ubicación" aria-pressed="false">${IC_GPS}</button><button type="button" data-a="fit" aria-label="Ver todo el plantel">⌖</button></div>
+    <div class="mpx-z"><button type="button" class="mpx-compass" data-a="north" aria-label="Poner el norte arriba">${IC.compass}</button><button type="button" data-a="zi" aria-label="Acercar">+</button><button type="button" data-a="zo" aria-label="Alejar">−</button><button type="button" class="dim" data-a="dim" aria-label="Cambiar entre vista 3D y plano">2D</button><button type="button" class="gps" data-a="gps" aria-label="Mi ubicación" aria-pressed="false">${IC.gps}</button><button type="button" data-a="fit" aria-label="Ver todo el plantel">${IC.fit}</button></div>
+    <div class="mpx-dock"><button type="button" data-a="dir">${IC.list}Lugares</button><div class="mpx-leg"></div></div>
     <div class="mpx-card" hidden></div>
-    <div class="mpx-view" hidden><img alt="Foto del edificio"><button type="button" data-a="vclose" aria-label="Cerrar foto">✕</button></div>
+    <div class="mpx-toast" role="status" hidden></div>
+    <div class="mpx-view" hidden><img alt="Foto"><button type="button" data-a="vclose" aria-label="Cerrar foto">✕</button></div>
     <input type="file" accept="image/*" capture="environment" hidden>`;
   el.appendChild(root);
   const cv = root.querySelector("canvas"), ctx = cv.getContext("2d"), $q = (s) => root.querySelector(s);
-  const inp = $q(".mpx-find input"), res = $q(".mpx-res"), card = $q(".mpx-card"), tip = $q(".mpx-tip"), leg = $q(".mpx-leg"), clr = $q('[data-a="clr"]'), hint = $q(".mpx-hint"), chip = $q(".mpx-chip"), viewer = $q(".mpx-view"), fileIn = $q('input[type="file"]');
+  const inp = $q(".mpx-find input"), res = $q(".mpx-res"), card = $q(".mpx-card"), tip = $q(".mpx-tip"), leg = $q(".mpx-leg"), clr = $q('[data-a="clr"]'), hint = $q(".mpx-hint"), chip = $q(".mpx-chip"), viewer = $q(".mpx-view"), fileIn = $q('input[type="file"]'), toastEl = $q(".mpx-toast"), compass = $q(".mpx-compass svg"), dimBtn = $q('[data-a="dim"]'), floorsSeg = $q("[data-floors]");
 
   const S = { w: 0, h: 0, dpr: 1 };
-  const defYaw = () => (S.w && S.h / S.w > 1.25 ? 0 : -0.5);
-  const cam = { yaw: -0.5, pitch: 0.9, scale: 1, tx: 0, ty: 0, anim: null };
-  const st = { mode: "rev", sel: null, selB: null, hl: new Set(), hlPer: null, spin: false, dirty: true, t0: performance.now(), hover: null, cal: null, me: null, watch: null, cardKind: "" };
+  const PITCH3 = 0.9, PITCH2 = 1.42;
+  const cam = { yaw: 0, pitch: PITCH3, scale: 1, tx: 0, ty: 0, anim: null };
+  const st = { mode: "rev", floor: "all", sel: null, selB: null, selP: null, hl: new Set(), hlPer: null, dirty: true, t0: performance.now(), hover: null, cal: null, me: null, watch: null, head: null, follow: false, cardKind: "", route: null, tour: null, addPoi: null, stack: [] };
   let M = null, polys = [], raf = 0, dead = false, D0 = data;
   let plan = normPlan(opts.plan);
   let fit = geoFit(plan.geo.pts);
@@ -218,15 +331,24 @@ function mount(el, data, opts) {
 
   function normPlan(p) {
     p = p && typeof p === "object" ? JSON.parse(JSON.stringify(p)) : {};
-    for (const k of ["asg", "room", "names", "fotos"]) if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {};
+    for (const k of ["asg", "room", "names", "fotos", "info"]) if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {};
     if (!p.geo || typeof p.geo !== "object") p.geo = {}; if (!Array.isArray(p.geo.pts)) p.geo.pts = [];
+    if (!Array.isArray(p.poi)) p.poi = []; p.poi = p.poi.filter((x) => x && typeof x.x === "number" && typeof x.y === "number");
     return p;
   }
   function savePlan() { fit = geoFit(plan.geo.pts); if (opts.onPlan) { try { opts.onPlan(JSON.parse(JSON.stringify(plan))); } catch (e) {} } }
   const fpById = new Map(CAMPUS.edificios.map((f) => [f.id, f]));
   const fpName = (id) => (plan.names[id] || (fpById.get(id) || {}).n || id);
+  const info = (k) => plan.info[k] || {};
+  const pisoTxt = (k) => (info(k).p === 1 ? "planta alta" : "planta baja");
+  function toast(t) { toastEl.textContent = t; toastEl.hidden = false; clearTimeout(toastEl._h); toastEl._h = setTimeout(() => { toastEl.hidden = true; }, 2600); }
 
   /* ---------- modelo ---------- */
+  function gridIn(fr, list, z0, hFn) {
+    const Wd = fr.x1 - fr.x0 - IPAD * 2, Dd = fr.y1 - fr.y0 - IPAD * 2, n = list.length; if (!n) return;
+    let best = null; for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), cw = (Wd - (cols - 1) * IGAP) / cols, cd = (Dd - (rows - 1) * IGAP) / rows; if (cw <= 0 || cd <= 0) continue; const sq = Math.min(cw, cd) / Math.max(cw, cd), s2 = sq * Math.min(cw, cd); if (!best || s2 > best.s) best = { cols, rows, cw, cd, s: s2 }; }
+    list.forEach((r, i) => { const cx = i % best.cols, cy = Math.floor(i / best.cols); const x0 = fr.x0 + IPAD + cx * (best.cw + IGAP), y0 = fr.y0 + IPAD + cy * (best.cd + IGAP); r.box = { x0, y0, x1: x0 + best.cw, y1: y0 + best.cd, z0, z1: z0 + hFn(r, best) }; });
+  }
   function build(d) {
     const rooms = new Map();
     for (const it of d.items) {
@@ -238,38 +360,36 @@ function mount(el, data, opts) {
       if (it.baja) r.baja++;
       r.ppl.set(it.p, (r.ppl.get(it.p) || 0) + 1);
     }
+    for (const r of rooms.values()) r.floor = info(r.key).p === 1 ? 1 : 0;
     const zFp = {}; for (const [fid, zs] of Object.entries(plan.asg)) if (fpById.has(fid) && Array.isArray(zs)) for (const z of zs) zFp[z] = fid;
-    const fps = CAMPUS.edificios.map((f) => ({ id: f.id, f, rooms: [], n: 0, zonas: new Set() })), fpMap = new Map(fps.map((x) => [x.id, x]));
+    const fps = CAMPUS.edificios.map((f) => ({ id: f.id, f, rooms: [], n: 0, si: 0, no: 0, zonas: new Set(), up: false })), fpMap = new Map(fps.map((x) => [x.id, x]));
     const stage = new Map();
     for (const r of rooms.values()) {
       const fid = (plan.room[r.key] && fpMap.has(plan.room[r.key]) && plan.room[r.key]) || zFp[r.z] || null;
-      if (fid) { const b = fpMap.get(fid); b.rooms.push(r); b.n += r.n; b.zonas.add(r.z); r.fp = b; r.st = null; }
-      else { let b = stage.get(r.z); if (!b) stage.set(r.z, (b = { z: r.z, name: zonaNombre(r.z), rooms: [], n: 0 })); b.rooms.push(r); b.n += r.n; r.fp = null; r.st = b; }
+      if (fid) { const b = fpMap.get(fid); b.rooms.push(r); b.n += r.n; b.si += r.si; b.no += r.no; b.zonas.add(r.z); r.fp = b; r.st = null; }
+      else { let b = stage.get(r.z); if (!b) stage.set(r.z, (b = { z: r.z, name: zonaNombre(r.z), rooms: [], n: 0 })); b.rooms.push(r); b.n += r.n; r.fp = null; r.st = b; r.floor = 0; }
     }
-    /* salones dentro del edificio real */
+    /* salones dentro del edificio real; si hay planta alta, se apila arriba */
     for (const b of fps) {
       if (!b.rooms.length) continue; b.rooms.sort((a, c) => c.n - a.n);
-      const fr = b.f.r, Wd = fr.x1 - fr.x0 - IPAD * 2, Dd = fr.y1 - fr.y0 - IPAD * 2, n = b.rooms.length;
-      let best = null; for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), cw = (Wd - (cols - 1) * IGAP) / cols, cd = (Dd - (rows - 1) * IGAP) / rows; if (cw <= 0 || cd <= 0) continue; const sq = Math.min(cw, cd) / Math.max(cw, cd), sc2 = sq * Math.min(cw, cd); if (!best || sc2 > best.s) best = { cols, rows, cw, cd, s: sc2 }; }
-      b.rooms.forEach((r, i) => { const cx = i % best.cols, cy = Math.floor(i / best.cols); r.box = { x0: fr.x0 + IPAD + cx * (best.cw + IGAP), y0: fr.y0 + IPAD + cy * (best.cd + IGAP) }; r.box.x1 = r.box.x0 + best.cw; r.box.y1 = r.box.y0 + best.cd; r.box.z0 = PLATE; r.box.z1 = PLATE + Math.min(roomH(r.n), 1.6 * Math.min(best.cw, best.cd) + 8); });
+      const r0 = b.rooms.filter((r) => r.floor === 0), r1 = b.rooms.filter((r) => r.floor === 1); b.up = r1.length > 0;
+      if (b.up) { gridIn(b.f.r, r0, PLATE, () => FLOOR0); gridIn(b.f.r, r1, PLATE + FLOOR0 + SLAB, (r, g) => Math.min(8 + Math.min(30, 4 * Math.log2(1 + r.n)), 1.2 * Math.min(g.cw, g.cd) + 6)); }
+      else gridIn(b.f.r, r0, PLATE, (r, g) => Math.min(roomH(r.n), 1.6 * Math.min(g.cw, g.cd) + 8));
     }
     /* lo que aún no tiene edificio espera abajo del plantel */
     const lot = bboxPts(CAMPUS.lote), sl = [...stage.values()].sort((a, b) => zonaOrden(a.z) - zonaOrden(b.z));
-    for (const b of sl) {
-      b.rooms.sort((a, c) => c.n - a.n);
-      const cols = Math.max(1, Math.ceil(Math.sqrt(b.rooms.length * 1.25))), rows = Math.ceil(b.rooms.length / cols);
-      b.w = Math.max(150, cols * (CW + GAP) - GAP + PAD * 2); b.d = rows * (CD + GAP) - GAP + PAD * 2;
-    }
+    for (const b of sl) { b.rooms.sort((a, c) => c.n - a.n); b.cols = Math.max(1, Math.ceil(Math.sqrt(b.rooms.length * 1.25))); const rows = Math.ceil(b.rooms.length / b.cols); b.w = Math.max(150, b.cols * (CW + GAP) - GAP + PAD * 2); b.d = rows * (CD + GAP) - GAP + PAD * 2; }
     let x = lot.x0, y = lot.y1 + 110, rowD = 0; const maxW = Math.max(420, lot.x1 - lot.x0);
     for (const b of sl) {
       if (x > lot.x0 && x + b.w > lot.x0 + maxW) { x = lot.x0; y += rowD + 50; rowD = 0; }
       b.x = x; b.y = y; x += b.w + 46; rowD = Math.max(rowD, b.d);
-      b.rooms.forEach((r, i) => { const cols = Math.max(1, Math.ceil(Math.sqrt(b.rooms.length * 1.25))), cx = i % cols, cy = Math.floor(i / cols); const x0 = b.x + PAD + cx * (CW + GAP), y0 = b.y + PAD + cy * (CD + GAP); r.box = { x0, y0, x1: x0 + CW, y1: y0 + CD, z0: PLATE, z1: PLATE + roomH(r.n) }; });
+      b.rooms.forEach((r, i) => { const cx = i % b.cols, cy = Math.floor(i / b.cols); const x0 = b.x + PAD + cx * (CW + GAP), y0 = b.y + PAD + cy * (CD + GAP); r.box = { x0, y0, x1: x0 + CW, y1: y0 + CD, z0: PLATE, z1: PLATE + roomH(r.n) }; });
     }
     const max = Math.max(1, ...[...rooms.values()].map((r) => r.n));
     const people = new Map(); for (const r of rooms.values()) for (const [p, c] of r.ppl) { let q = people.get(p); if (!q) people.set(p, (q = { k: p, n: 0, rooms: [] })); q.n += c; q.rooms.push([r, c]); }
     const byTok = new Map(); for (const it of d.items) byTok.set(it.k, it);
     const zonas = new Map(); for (const r of rooms.values()) { let z = zonas.get(r.z); if (!z) zonas.set(r.z, (z = { z: r.z, name: zonaNombre(r.z), n: 0, rooms: 0 })); z.n += r.n; z.rooms++; }
+    const anyUp = fps.some((b) => b.up); floorsSeg.hidden = !anyUp; if (!anyUp) st.floor = "all";
     return { rooms, fps, fpMap, stage: sl, max, people, byTok, d, zonas, zFp, stageBox: sl.length ? { x0: lot.x0, y0: lot.y1 + 80, x1: lot.x0 + maxW, y1: y + rowD + 20 } : null };
   }
   function bboxPts(P) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of P) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return { x0: a, y0: b, x1: c, y1: d }; }
@@ -288,25 +408,28 @@ function mount(el, data, opts) {
     const K = cs(), xr = (sx - S.w / 2 - cam.tx) / cam.scale, yr = (sy - S.h / 2 - cam.ty) / (cam.scale * K.sp);
     return [ccx + xr * K.c + yr * K.s, ccy - xr * K.s + yr * K.c];
   }
+  const wide = () => S.w >= 760;
+  function viewPad() { return wide() ? { t: 120, b: 80, l: 20, r: st.cardKind ? 480 : 70 } : { t: 150, b: st.cardKind ? S.h * 0.55 : 80, l: 15, r: 64 }; }
   function fitTo(bd, yaw, pitch) {
     const K = { c: Math.cos(yaw), s: Math.sin(yaw), sp: Math.sin(pitch), cp: Math.cos(pitch) };
     let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
-    for (const [x, y, z] of [[bd.x0, bd.y0, 0], [bd.x1, bd.y0, 0], [bd.x1, bd.y1, 0], [bd.x0, bd.y1, 0], [bd.x0, bd.y0, 40], [bd.x1, bd.y1, 40], [bd.x1, bd.y0, 40], [bd.x0, bd.y1, 40]]) {
+    for (const [x, y, z] of [[bd.x0, bd.y0, 0], [bd.x1, bd.y0, 0], [bd.x1, bd.y1, 0], [bd.x0, bd.y1, 0], [bd.x0, bd.y0, 30], [bd.x1, bd.y1, 30], [bd.x1, bd.y0, 30], [bd.x0, bd.y1, 30]]) {
       const dx = x - ccx, dy = y - ccy, xr = dx * K.c - dy * K.s, yr = dx * K.s + dy * K.c, sy = yr * K.sp - z * K.cp;
       mnx = Math.min(mnx, xr); mxx = Math.max(mxx, xr); mny = Math.min(mny, sy); mxy = Math.max(mxy, sy);
     }
-    const topPad = 150, botPad = 70, s2 = clamp(Math.min((S.w - 30) / Math.max(60, mxx - mnx), (S.h - topPad - botPad) / Math.max(60, mxy - mny)), 0.15, 8);
-    return { yaw, pitch, scale: s2, tx: -((mnx + mxx) / 2) * s2, ty: -((mny + mxy) / 2) * s2 + (topPad - botPad) / 2 };
+    const P = viewPad(), aw = Math.max(80, S.w - P.l - P.r), ah = Math.max(80, S.h - P.t - P.b);
+    const s2 = clamp(Math.min(aw / Math.max(30, mxx - mnx), ah / Math.max(30, mxy - mny)), 0.15, 9);
+    return { yaw, pitch, scale: s2, tx: -((mnx + mxx) / 2) * s2 + (P.l - P.r) / 2, ty: -((mny + mxy) / 2) * s2 + (P.t - P.b) / 2 };
   }
-  function fitView(animate, bd) { const to = fitTo(bd || lotBox, defYaw(), 0.9); if (animate && motion) fly(to, 600); else { Object.assign(cam, to); need(); } }
-  function fly(to, ms) { cam.anim = { from: { yaw: cam.yaw, pitch: cam.pitch, scale: cam.scale, tx: cam.tx, ty: cam.ty }, to: Object.assign({ yaw: cam.yaw, pitch: cam.pitch }, to), t0: performance.now(), ms: ms || 600 }; loop(); }
+  function fitView(animate, bd, keepAngle) { const to = fitTo(bd || lotBox, keepAngle ? cam.yaw : 0, keepAngle ? cam.pitch : cam.pitch); if (animate && motion) fly(to, 600); else { Object.assign(cam, to); need(); } }
+  function fly(to, ms) { const from = { yaw: cam.yaw, pitch: cam.pitch, scale: cam.scale, tx: cam.tx, ty: cam.ty }; cam.anim = { from, to: Object.assign({}, from, to), t0: performance.now(), ms: ms || 600 }; loop(); }
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function stepAnim(now) { const a = cam.anim; if (!a) return; const t = clamp((now - a.t0) / a.ms, 0, 1), e = ease(t); for (const k of ["yaw", "pitch", "scale", "tx", "ty"]) cam[k] = a.from[k] + (a.to[k] - a.from[k]) * e; if (t >= 1) cam.anim = null; }
   function lookAt(x, y, z, scale) {
-    const K = cs(), dx = x - ccx, dy = y - ccy, xr = dx * K.c - dy * K.s, yr = dx * K.s + dy * K.c, sc2 = scale || cam.scale;
-    const up = (S.w <= 560 ? 0.3 : 0.42) * S.h - S.h / 2;
-    const to = { scale: sc2, tx: -xr * sc2, ty: -(yr * K.sp - z * K.cp) * sc2 + up };
-    if (motion) fly(to, 650); else { Object.assign(cam, to); need(); }
+    const bd = { x0: x - 1, y0: y - 1, x1: x + 1, y1: y + 1 }, f = fitTo(bd, cam.yaw, cam.pitch), sc2 = scale || cam.scale;
+    const K = cs(), dx = x - ccx, dy = y - ccy, xr = dx * K.c - dy * K.s, yr = dx * K.s + dy * K.c, P = viewPad();
+    const to = { scale: sc2, tx: -xr * sc2 + (P.l - P.r) / 2, ty: -(yr * K.sp - (z || 0) * K.cp) * sc2 + (P.t - P.b) / 2 };
+    void f; if (motion) fly(to, 650); else { Object.assign(cam, to); need(); }
   }
 
   /* ---------- color ---------- */
@@ -344,41 +467,62 @@ function mount(el, data, opts) {
   }
   function bboxW(p) { let a = 1e9, b = -1e9; for (const q of p) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); } return b - a; }
   function fitText(t, maxw) { if (ctx.measureText(t).width <= maxw) return t; while (t.length > 3 && ctx.measureText(t + "…").width > maxw) t = t.slice(0, -1); return t + "…"; }
-  function halo(t, x, y, fill) { ctx.lineWidth = 3; ctx.strokeStyle = "rgba(3,14,12,.85)"; ctx.strokeText(t, x, y); ctx.fillStyle = fill; ctx.fillText(t, x, y); }
+  function halo(t, x, y, fill) { ctx.lineJoin = "round"; ctx.miterLimit = 2; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(3,14,12,.85)"; ctx.strokeText(t, x, y); ctx.fillStyle = fill; ctx.fillText(t, x, y); }
   const ctr = (r) => [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+  const floorVis = (r) => st.floor === "all" || String(r.floor) === st.floor;
 
   function drawRooms(list, K, labels, pins) {
-    const rs = list.slice().sort((a, c) => proj(...ctr(a.box), 0, K)[2] - proj(...ctr(c.box), 0, K)[2]);
+    const rs = list.slice().sort((a, c) => (a.box.z0 - c.box.z0) || (proj(...ctr(a.box), 0, K)[2] - proj(...ctr(c.box), 0, K)[2]));
     for (const r of rs) {
-      const on = st.sel === r, hl = st.hl.has(r.key), col = colorOf(r);
+      const vis = floorVis(r), on = st.sel === r, hl = st.hl.has(r.key), col = colorOf(r);
+      if (!vis) { ctx.globalAlpha = 0.14; box(r.box, col, K, null); ctx.globalAlpha = 1; continue; }
       const top = box(r.box, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : null);
       const w = bboxW(top), cx = (top[0][0] + top[2][0]) / 2, cy = (top[0][1] + top[2][1]) / 2;
       if (w > 42) labels.push([cx, cy, corto(r.name), w, 1]);
       if (w > 30) pins.push([r, cx, cy, w]);
     }
   }
+  function drawSlab(b, K) { const f = b.f.r, z = PLATE + FLOOR0; ctx.globalAlpha = st.floor === "0" ? 0.12 : 0.55; box({ x0: f.x0, y0: f.y0, x1: f.x1, y1: f.y1, z0: z, z1: z + SLAB }, hex("#c9d3cf"), K, null, "rgba(3,14,12,.5)"); ctx.globalAlpha = 1; }
+  function drawPin(x, y, emoji, sel, label) {
+    ctx.save(); ctx.fillStyle = sel ? "#ffe066" : "#f4fffa"; ctx.strokeStyle = "rgba(3,14,12,.75)"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x - 12, y - 14, x - 13, y - 30, x, y - 30); ctx.bezierCurveTo(x + 13, y - 30, x + 12, y - 14, x, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.font = "15px system-ui,'Apple Color Emoji','Segoe UI Emoji',sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#000"; ctx.fillText(emoji, x, y - 19);
+    if (label && cam.scale >= 0.9) { ctx.font = "600 10.5px system-ui,sans-serif"; halo(label, x, y + 9, "#f4fffa"); }
+    ctx.restore();
+  }
   function draw(now) {
+    if (![cam.yaw, cam.pitch, cam.scale, cam.tx, cam.ty].every(Number.isFinite)) { cam.anim = null; Object.assign(cam, fitTo(lotBox, 0, PITCH3)); }
     const K = cs(); polys = [];
     ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); ctx.clearRect(0, 0, S.w, S.h);
     const t = (now - st.t0) / 1000;
-    /* calles */
     for (const c of CAMPUS.calles) {
       poly(rectPts(c.r, 0, K), "#1b2324", "rgba(255,255,255,.05)");
       ctx.setLineDash([8, 10]); ctx.strokeStyle = "rgba(240,220,140,.35)"; ctx.lineWidth = 1.5; ctx.beginPath();
       const a = c.v ? proj((c.r.x0 + c.r.x1) / 2, c.r.y0, 0, K) : proj(c.r.x0, (c.r.y0 + c.r.y1) / 2, 0, K), b = c.v ? proj((c.r.x0 + c.r.x1) / 2, c.r.y1, 0, K) : proj(c.r.x1, (c.r.y0 + c.r.y1) / 2, 0, K);
       ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
     }
-    /* terreno del plantel */
     poly(CAMPUS.lote.map((p) => proj(p[0], p[1], 0, K)), "#1f3a2c", "rgba(255,110,90,.55)", 2);
     for (const s of CAMPUS.suelo) {
       poly(rectPts(s.r, 0, K), s.c, "rgba(255,255,255,.08)");
       if (s.lines) { const m = ctr(s.r); poly(rectPts({ x0: s.r.x0 + 4, y0: s.r.y0 + 4, x1: s.r.x1 - 4, y1: s.r.y1 - 4 }, 0, K), null, "rgba(255,255,255,.35)"); const a = proj(s.r.x0 + 4, m[1], 0, K), b = proj(s.r.x1 - 4, m[1], 0, K); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
     }
-    /* zona de espera */
+    /* andadores */
+    ctx.strokeStyle = "rgba(222,214,180,.16)"; ctx.lineWidth = Math.max(2, 2.2 * UPM * cam.scale * 0.5); ctx.lineCap = "round"; ctx.beginPath();
+    for (const [a, b] of CAMPUS.andadores) { const p = proj(CAMPUS.nodos[a].x, CAMPUS.nodos[a].y, 0, K), q = proj(CAMPUS.nodos[b].x, CAMPUS.nodos[b].y, 0, K); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+    ctx.stroke(); ctx.lineCap = "butt";
     if (M.stageBox) { const sb = M.stageBox; poly(rectPts(sb, 0, K), "rgba(241,192,75,.06)", "rgba(241,192,75,.35)"); const c = proj((sb.x0 + sb.x1) / 2, sb.y0 + 12, 0, K); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "700 12px system-ui,sans-serif"; halo("Por ubicar: todavía sin edificio", c[0], c[1], "#ffd98a"); }
-    const labels = [], pins = [], ground = [];
-    /* todo lo que tiene altura, de atrás hacia adelante */
-    const items = [];
+    /* ruta (en el suelo, debajo de los edificios) */
+    const R0 = st.route || st.tour;
+    if (R0) {
+      const pts = R0.pts.map((p) => proj(p[0], p[1], 0.5, K));
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 9; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+      ctx.strokeStyle = "#2a6fdb"; ctx.lineWidth = 5.5; ctx.stroke();
+      if (motion) { ctx.setLineDash([2, 14]); ctx.lineDashOffset = -t * 28; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]); }
+      ctx.lineCap = "butt"; ctx.lineJoin = "miter";
+      const s0 = pts[0]; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s0[0], s0[1], 7, 0, TAU); ctx.fill(); ctx.fillStyle = "#2a6fdb"; ctx.beginPath(); ctx.arc(s0[0], s0[1], 4.5, 0, TAU); ctx.fill();
+    }
+    const labels = [], pins = [], items = [];
     for (const b of M.fps) items.push([proj(...ctr(b.f.r), 0, K)[2], "fp", b]);
     for (const b of M.stage) items.push([proj(b.x + b.w / 2, b.y + b.d / 2, 0, K)[2], "st", b]);
     for (const tr of CAMPUS.arboles) items.push([proj(tr[0], tr[1], 0, K)[2], "tr", tr]);
@@ -389,20 +533,23 @@ function mount(el, data, opts) {
         ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(g[0], g[1], r, r * K.sp, 0, 0, TAU); ctx.fill();
         ctx.strokeStyle = "#4a3a28"; ctx.lineWidth = Math.max(1, cam.scale * 1.2); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
         const gr = ctx.createRadialGradient(top[0] - r * 0.3, top[1] - r * 0.35, r * 0.1, top[0], top[1], r); gr.addColorStop(0, "#4f9a4a"); gr.addColorStop(1, "#1f5a2c");
-        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(top[0], top[1], r, 0, TAU); ctx.fill();
+        ctx.globalAlpha = st.route || st.tour ? 0.55 : 1; ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(top[0], top[1], r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
         continue;
       }
       if (kind === "fp") {
-        const f = b.f, on = st.selB === f.id, roof = hex(f.c);
+        const f = b.f, on = st.selB === f.id, roof = hex(f.c), dest = (st.route && st.route.fp === f.id) || (st.tour && st.tour.fps.includes(f.id));
         if (!b.rooms.length) {
-          box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: f.h }, mix(roof, [40, 50, 50], 0.25), K, { kind: "fp", b }, on ? "#ffffff" : "rgba(3,14,12,.7)");
+          box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: f.h }, mix(roof, [40, 50, 50], 0.25), K, { kind: "fp", b }, on || dest ? "#ffffff" : "rgba(3,14,12,.7)");
           const c = proj(...ctr(f.r), f.h, K); labels.push([c[0], c[1], fpName(f.id), 0, 3]);
         } else {
-          box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: PLATE }, mix(roof, [20, 40, 36], 0.45), K, { kind: "fp", b }, on ? "#ffffff" : "rgba(120,230,190,.4)");
-          drawRooms(b.rooms, K, labels, pins);
+          box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: PLATE }, mix(roof, [20, 40, 36], 0.45), K, { kind: "fp", b }, on || dest ? "#ffffff" : "rgba(120,230,190,.4)");
+          const r0 = b.rooms.filter((r) => r.floor === 0), r1 = b.rooms.filter((r) => r.floor === 1);
+          drawRooms(r0, K, labels, pins);
+          if (b.up) { drawSlab(b, K); drawRooms(r1, K, labels, pins); }
           const fr = proj((f.r.x0 + f.r.x1) / 2, f.r.y1, 0, K), bk = proj((f.r.x0 + f.r.x1) / 2, f.r.y0, 0, K), front = fr[2] >= bk[2] ? fr : bk;
-          labels.push([front[0], front[1] + (front === fr ? 13 : -9), fpName(f.id) + (cam.scale >= 0.9 ? "  ·  " + nf(b.n) : ""), 0, 2]);
+          labels.push([front[0], front[1] + (front === fr ? 13 : -9), fpName(f.id) + (b.up ? " · 2 plantas" : "") + (cam.scale >= 0.9 ? "  ·  " + nf(b.n) : ""), 0, 2]);
         }
+        if (st.tour) { const i = st.tour.fps.indexOf(f.id); if (i >= 0) { const c = proj(...ctr(f.r), (b.up ? PLATE + FLOOR0 + SLAB + 30 : 40), K); ctx.fillStyle = "#2a6fdb"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c[0], c[1] - 6, 13, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.font = "800 13px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), c[0], c[1] - 6); } }
       } else {
         box({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, z0: 0, z1: PLATE }, hex("#4a4128"), K, { kind: "st", b }, "rgba(241,192,75,.6)");
         drawRooms(b.rooms, K, labels, pins);
@@ -410,7 +557,6 @@ function mount(el, data, opts) {
         labels.push([fr[0], fr[1] + 13, b.name + (cam.scale >= 0.9 ? "  ·  " + nf(b.n) : ""), 0, 4]);
       }
     }
-    /* resguardantes: una chinche por persona sobre su salón */
     for (const [r, cx, cy, w] of pins) {
       const ppl = [...r.ppl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4), n = ppl.length, step = Math.min(14, w / (n + 1));
       ppl.forEach(([p], i) => {
@@ -419,7 +565,6 @@ function mount(el, data, opts) {
         ctx.beginPath(); ctx.arc(px, py - 9, isHl ? 5.5 : 3.8, 0, TAU); ctx.fillStyle = `hsl(${hue(p)} 80% ${isHl ? 78 : 62}%)`; ctx.fill(); ctx.strokeStyle = isHl ? "#fff" : "rgba(3,14,12,.7)"; ctx.lineWidth = isHl ? 2 : 1; ctx.stroke();
       });
     }
-    /* rótulos */
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (const s of CAMPUS.suelo) { if (cam.scale < 0.7) break; const c = proj(...ctr(s.r), 0, K); ctx.font = "600 10px system-ui,sans-serif"; halo(s.t, c[0], c[1], "rgba(230,240,235,.65)"); }
     for (const c of CAMPUS.calles) { const p = c.v ? proj((c.r.x0 + c.r.x1) / 2, lotBox.y0 + (lotBox.y1 - lotBox.y0) * 0.55, 0, K) : proj(lotBox.x0 + (lotBox.x1 - lotBox.x0) * 0.4, (c.r.y0 + c.r.y1) / 2, 0, K); ctx.font = "600 11px system-ui,sans-serif"; halo(c.t, p[0], p[1], "rgba(240,220,140,.8)"); }
@@ -429,7 +574,11 @@ function mount(el, data, opts) {
       else if (k === 4) { ctx.font = "700 11.5px system-ui,sans-serif"; halo(cam.scale < 0.5 ? txt.split("  ·  ")[0] : txt, x, y, "#ffd98a"); }
       else { ctx.font = "700 11.5px system-ui,sans-serif"; halo(txt, x, y, "#9ff3d2"); }
     }
-    /* balizas de búsqueda */
+    /* entrada principal y puntos útiles */
+    { const g = proj(ENTRADA.x, ENTRADA.y, 0, K); drawPin(g[0], g[1], "🚶", false, "Entrada principal"); polys.push({ tag: { kind: "gate" }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
+    for (const p of plan.poi) { const g = proj(p.x, p.y, 0, K), ty = POI[p.t] || POI.otro; drawPin(g[0], g[1], ty.e, st.selP === p.id, p.n || ty.n); polys.push({ tag: { kind: "poi", p }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
+    /* destino de la ruta */
+    if (st.route) { const e = st.route.end, g = proj(e[0], e[1], 0, K), k = (Math.sin(t * 3) + 1) / 2; ctx.strokeStyle = `rgba(42,111,219,${0.9 - k * 0.6})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(g[0], g[1], 10 + k * 10, (10 + k * 10) * K.sp, 0, 0, TAU); ctx.stroke(); ctx.fillStyle = "#2a6fdb"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(g[0], g[1], 6, 0, TAU); ctx.fill(); ctx.stroke(); }
     if (st.hl.size) {
       const k = (Math.sin(t * 3.2) + 1) / 2;
       for (const key of st.hl) {
@@ -439,99 +588,143 @@ function mount(el, data, opts) {
         ctx.fillStyle = "#2a1d00"; ctx.beginPath(); ctx.arc(c[0], by - 3, 3.5, 0, TAU); ctx.fill();
       }
     }
-    /* puntos de calibración guardados */
     if (st.cal || st.cardKind === "gps") for (const p of plan.geo.pts) { const g = proj(p.x, p.y, 0, K); ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#2a6fdb"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(g[0], g[1], 5, 0, TAU); ctx.fill(); ctx.stroke(); }
-    /* punto que se está fijando */
-    if (st.cal && st.cal.pt) {
-      const g = proj(st.cal.pt[0], st.cal.pt[1], 0, K), k = (Math.sin(t * 4) + 1) / 2;
+    const pend = (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt);
+    if (pend) {
+      const g = proj(pend[0], pend[1], 0, K), k = (Math.sin(t * 4) + 1) / 2;
       ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(g[0] - 14, g[1]); ctx.lineTo(g[0] + 14, g[1]); ctx.moveTo(g[0], g[1] - 14); ctx.lineTo(g[0], g[1] + 14); ctx.stroke();
       ctx.strokeStyle = `rgba(42,111,219,${1 - k * 0.6})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(g[0], g[1], 10 + k * 8, (10 + k * 8) * K.sp, 0, 0, TAU); ctx.stroke();
     }
-    /* tú */
     if (st.me) {
       const g = proj(st.me.x, st.me.y, 0, K), ra = Math.max(8, st.me.acc * UPM * (fit ? fit.scale : 1) * cam.scale), k = (Math.sin(t * 2.5) + 1) / 2;
       ctx.fillStyle = "rgba(42,111,219,.16)"; ctx.strokeStyle = "rgba(42,111,219,.55)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(g[0], g[1], ra, ra * K.sp, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      if (st.head != null) {
+        const hv = headVec(), L = 14 * UPM, a1 = rot(hv, -0.45), a2 = rot(hv, 0.45);
+        const p1 = proj(st.me.x + a1[0] * L, st.me.y + a1[1] * L, 0, K), p2 = proj(st.me.x + a2[0] * L, st.me.y + a2[1] * L, 0, K);
+        const gr = ctx.createRadialGradient(g[0], g[1], 2, g[0], g[1], Math.max(20, dist(g, p1))); gr.addColorStop(0, "rgba(42,111,219,.55)"); gr.addColorStop(1, "rgba(42,111,219,0)");
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.closePath(); ctx.fill();
+      }
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(g[0], g[1], 9 + k * 1.5, 0, TAU); ctx.fill();
       ctx.fillStyle = "#2a6fdb"; ctx.beginPath(); ctx.arc(g[0], g[1], 6.5, 0, TAU); ctx.fill();
     }
+    compass.style.transform = `rotate(${(-cam.yaw * 180) / Math.PI}deg)`;
   }
+  const rot = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
+  function northVec() { if (!fit) return [0, -1]; const o = fit.o, a = geoTo(fit, o.lat, o.lon), b = geoTo(fit, o.lat + 0.0005, o.lon), L = dist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; }
+  function headVec() { return rot(northVec(), (st.head * Math.PI) / 180); }
   const need = () => { st.dirty = true; loop(); };
   function loop() { if (!raf && !dead) raf = requestAnimationFrame(frame); }
-  const live = () => cam.anim || st.hl.size || (st.spin && motion) || st.me || (st.cal && st.cal.pt);
+  const live = () => cam.anim || st.hl.size || st.me || (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt) || ((st.route || st.tour) && motion);
   function frame(now) {
     raf = 0; if (dead) return;
     if (cam.anim) stepAnim(now);
-    if (st.spin && motion && !drag) { cam.yaw += 0.0035; st.dirty = true; }
     if (st.dirty || live()) { st.dirty = false; draw(now); }
     if (live()) raf = requestAnimationFrame(frame);
   }
 
-  /* ---------- selección ---------- */
+  /* ---------- tarjetas ---------- */
   function hit(x, y) {
     for (let i = polys.length - 1; i >= 0; i--) { const p = polys[i]; for (const pts of [p.pts].concat(p.side)) if (inPoly(x, y, pts)) return p.tag; }
     return null;
   }
   function inPoly(x, y, pts) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
-  const show = (kind, html) => { st.cardKind = kind; card.innerHTML = html; card.hidden = false; const bd = card.querySelector(".mpx-bd"); if (bd) bd.scrollTop = 0; };
-  const where = (r) => (r.fp ? fpName(r.fp.id) : "Por ubicar · " + zonaNombre(r.z));
+  function show(kind, html, opt) {
+    const prev = st.cardKind && card.dataset.state; if (opt && opt.push && prev) st.stack.push(prev); else if (!(opt && opt.keep)) st.stack = [];
+    st.cardKind = kind; card.className = "mpx-card" + (opt && opt.tall ? " tall" : ""); card.innerHTML = html; card.hidden = false;
+    card.dataset.state = JSON.stringify(Object.assign({ kind }, (opt && opt.state) || {}));
+    if (st.stack.length && !card.querySelector(".back")) { const ch = card.querySelector(".mpx-ch"); if (ch) ch.insertAdjacentHTML("afterbegin", `<button type="button" class="back" data-a="back" aria-label="Regresar">‹</button>`); }
+    const bd = card.querySelector(".mpx-bd"); if (bd) bd.scrollTop = 0; $q(".mpx-dock").style.visibility = wide() ? "" : "hidden";
+  }
+  const head = (title, sub) => `<div class="mpx-ch"><div><b>${esc(title)}</b>${sub ? `<small>${sub}</small>` : ""}</div><button type="button" data-a="close" aria-label="Cerrar">✕</button></div>`;
+  function back() { const s = st.stack.pop(); if (!s) return closeCard(); const o = JSON.parse(s); reopen(o); }
+  function reopen(o) {
+    const keep = { keep: true };
+    if (o.kind === "room") { const r = M.rooms.get(o.key); if (r) return openRoom(r, false, keep); }
+    if (o.kind === "fp") return openFp(o.id, false, keep);
+    if (o.kind === "dir") return openDir(keep);
+    if (o.kind === "poi") { const p = plan.poi.find((x) => x.id === o.id); if (p) return openPoi(p, keep); }
+    if (o.kind === "per") return personCard(o.per, keep);
+    if (o.kind === "tour") return openTour(keep);
+    closeCard();
+  }
+  const where = (r) => (r.fp ? fpName(r.fp.id) + (r.fp.up ? " · " + pisoTxt(r.key) : "") : "Por ubicar · " + zonaNombre(r.z));
   const fpOptions = (cur) => `<option value="">— Sin edificio (por ubicar) —</option>` + CAMPUS.edificios.map((f) => `<option value="${f.id}"${cur === f.id ? " selected" : ""}>${esc(fpName(f.id))}</option>`).join("");
+  const photoStrip = (bid, label) => { const fotos = plan.fotos[bid] || []; return `<div class="mpx-ph">${opts.fotoPut ? `<button type="button" data-a="foto" data-bid="${bid}">+ Agregar foto</button>` : ""}${fotos.slice().reverse().map((p) => `<button type="button" class="th" data-ph="${esc(p.id)}" data-bid="${bid}"><img alt="Foto de ${esc(label)}" data-src="${esc(p.id)}" data-bid="${bid}"></button>`).join("")}</div>`; };
 
-  function openRoom(r, fly2) {
-    st.sel = r; st.selB = null; need();
+  function openRoom(r, fly2, opt) {
+    st.sel = r; st.selB = null; st.selP = null; if (st.floor !== "all" && String(r.floor) !== st.floor) setFloor("all"); need();
     if (fly2 !== false && r.box) { const m = ctr(r.box); lookAt(m[0], m[1], r.box.z1, Math.max(cam.scale, r.fp ? 3 : 2.2)); }
-    const ppl = [...r.ppl.entries()].sort((a, b) => b[1] - a[1]);
+    const ppl = [...r.ppl.entries()].sort((a, b) => b[1] - a[1]), inf = info(r.key);
     const grp = new Map(); for (const it of r.items) { const k = (it.ds || "Sin descripción").trim(); let g = grp.get(k); if (!g) grp.set(k, (g = { ds: k, n: 0, first: it })); g.n++; }
     const gl = [...grp.values()].sort((a, b) => b.n - a.n).slice(0, 40);
-    show("room", `<div class="mpx-ch"><div><b>${esc(r.name)}</b><small>${esc(where(r))} · ${nf(r.n)} artículos · ${nf(r.ppl.size)} resguardante${r.ppl.size === 1 ? "" : "s"}</small></div><button type="button" data-a="close" aria-label="Cerrar">✕</button></div>
-      <div class="mpx-st"><span class="ok">${nf(r.si)} presentes</span>${r.no ? `<span class="no">${nf(r.no)} no están</span>` : ""}<span>${nf(r.n - r.si - r.no)} sin revisar</span>${r.baja ? `<span>${nf(r.baja)} en bajas</span>` : ""}</div>
-      <div class="mpx-bd"><h4>Resguardantes en este lugar</h4>${ppl.slice(0, 30).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}${ppl.length > 30 ? `<h4>y ${ppl.length - 30} más…</h4>` : ""}
-        <h4>Artículos${grp.size > gl.length ? " (los " + gl.length + " más numerosos)" : ""}</h4>${gl.map((g) => `<button type="button" class="it" data-it="${esc(g.first.k)}"><span>${esc(g.ds)}</span><small>${g.n > 1 ? "× " + nf(g.n) : "Mb. " + esc(g.first.mb || "")}</small></button>`).join("")}
-        <label class="fld"><span>¿En qué edificio está este lugar?</span><select data-roomfp="${esc(r.key)}">${fpOptions(r.fp ? r.fp.id : "")}</select></label></div>
-      <div class="mpx-act"><button type="button" data-a="area">Abrir el área</button></div>`);
+    show("room", head(r.name, `${esc(where(r))} · ${nf(r.n)} artículos · ${nf(r.ppl.size)} resguardante${r.ppl.size === 1 ? "" : "s"}`) + `
+      <div class="mpx-st"><span class="ok">${nf(r.si)} presentes</span>${r.no ? `<span class="no">${nf(r.no)} no están</span>` : ""}<span>${nf(r.n - r.si - r.no)} sin revisar</span>${r.fp && inf.p === 1 ? `<span class="up">Planta alta</span>` : ""}</div>
+      <div class="mpx-bd">${inf.ref ? `<div class="ref">📍 ${esc(inf.ref)}</div>` : r.fp ? `<p style="color:rgba(200,235,222,.7);font-size:13px">Aún no tiene referencia. Toca «Editar lugar» y escribe cómo encontrarlo (por ejemplo «segunda puerta a la izquierda, junto a las escaleras»).</p>` : ""}
+        <h4>Fotos del lugar</h4>${photoStrip(rid(r.key), r.name)}
+        <h4>Resguardantes en este lugar</h4>${ppl.slice(0, 30).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}${ppl.length > 30 ? `<h4>y ${ppl.length - 30} más…</h4>` : ""}
+        <h4>Artículos${grp.size > gl.length ? " (los " + gl.length + " más numerosos)" : ""}</h4>${gl.map((g) => `<button type="button" class="it" data-it="${esc(g.first.k)}"><span>${esc(g.ds)}</span><small>${g.n > 1 ? "× " + nf(g.n) : "Mb. " + esc(g.first.mb || "")}</small></button>`).join("")}</div>
+      <div class="mpx-act">${r.fp ? `<button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>` : ""}<button type="button" class="sec" data-a="redit">${IC.edit}Editar lugar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button><button type="button" class="sec" data-a="area">Abrir el área</button></div>`, Object.assign({ state: { key: r.key } }, opt || {}));
+    card.dataset.key = r.key; loadThumbs();
+  }
+  function roomEdit(r) {
+    const inf = info(r.key);
+    show("redit", head("Editar lugar", esc(r.name), true) + `<div class="mpx-bd">
+      <label class="fld"><span>¿En qué edificio está?</span><select data-v="fp">${fpOptions(r.fp ? r.fp.id : "")}</select></label>
+      <h4>Planta</h4><div class="seg2" role="group" aria-label="Planta"><button type="button" data-p="0" aria-pressed="${inf.p === 1 ? "false" : "true"}">Planta baja</button><button type="button" data-p="1" aria-pressed="${inf.p === 1 ? "true" : "false"}">Planta alta</button></div>
+      <label class="fld"><span>Referencia para encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: segunda puerta a la izquierda, junto a las escaleras; puerta azul">${esc(inf.ref || "")}</textarea></label></div>
+      <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="rsave">Guardar</button></div>`, { push: true, state: { key: r.key } });
     card.dataset.key = r.key;
   }
-  function closeCard() { st.sel = null; st.selB = null; st.cardKind = ""; card.hidden = true; need(); }
+  function roomSave() {
+    const k = card.dataset.key, fp = card.querySelector('[data-v="fp"]').value, ref = card.querySelector('[data-v="ref"]').value.trim().slice(0, 220), p = card.querySelector("[data-p][aria-pressed=true]").dataset.p === "1" ? 1 : 0;
+    if (fp) plan.room[k] = fp; else delete plan.room[k];
+    const o = Object.assign({}, info(k)); if (ref) o.ref = ref; else delete o.ref; if (p) o.p = 1; else delete o.p;
+    if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
+    savePlan(); rebuild(); updHint(); toast("Lugar guardado"); st.stack.pop(); const r = M.rooms.get(k); if (r) openRoom(r, true, { keep: true });
+  }
+  function closeCard() { st.sel = null; st.selB = null; st.selP = null; st.cardKind = ""; st.stack = []; card.hidden = true; $q(".mpx-dock").style.visibility = ""; if (st.addPoi) st.addPoi = null; need(); }
 
-  function openFp(id, editing) {
-    const b = M.fpMap.get(id); if (!b) return; st.selB = id; st.sel = null; need();
-    const f = b.f, zs = [...b.zonas].map((z) => M.zonas.get(z)).filter(Boolean), fotos = plan.fotos[id] || [];
+  function openFp(id, editing, opt) {
+    const b = M.fpMap.get(id); if (!b) return; st.selB = id; st.sel = null; st.selP = null; need();
+    const f = b.f, pct = b.n ? Math.round(((b.si + b.no) / b.n) * 100) : 0;
     if (!editing) {
-      show("fp", `<div class="mpx-ch"><div><b>${esc(fpName(id))}</b><small>${b.rooms.length ? `${nf(b.n)} artículos en ${nf(b.rooms.length)} lugar${b.rooms.length === 1 ? "" : "es"}` : "Todavía no dices qué hay aquí"}</small></div><button type="button" data-a="close" aria-label="Cerrar">✕</button></div>
-        <div class="mpx-bd"><h4>Fotos</h4><div class="mpx-ph">${opts.fotoPut ? `<button type="button" data-a="foto">+ Agregar foto</button>` : ""}${fotos.slice().reverse().map((p) => `<button type="button" class="th" data-ph="${esc(p.id)}"><img alt="Foto de ${esc(fpName(id))}" data-src="${esc(p.id)}"></button>`).join("")}</div>
-          ${b.rooms.length ? `<h4>Lugares en este edificio</h4>${b.rooms.map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("")}` : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto desde su ficha.</p>`}</div>
-        <div class="mpx-act"><button type="button" data-a="fpedit">${b.rooms.length ? "Cambiar qué hay aquí" : "Decir qué hay aquí"}</button></div>`);
-      card.dataset.fp = id; loadThumbs(id);
+      const list = (fl) => b.rooms.filter((r) => r.floor === fl).sort((a, c) => a.name.localeCompare(c.name, "es")).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}${info(r.key).ref ? `<small>${esc(info(r.key).ref)}</small>` : ""}</span><small>${nf(r.n)}</small></button>`).join("");
+      show("fp", head(fpName(id), b.rooms.length ? `${nf(b.n)} artículos en ${nf(b.rooms.length)} lugar${b.rooms.length === 1 ? "" : "es"}${b.up ? " · 2 plantas" : ""} · ${pct}% revisado` : "Todavía no dices qué hay aquí") + `
+        <div class="mpx-bd">${b.n ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}<h4>Fotos del edificio</h4>${photoStrip(id, fpName(id))}
+          ${b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
+        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.rooms.length ? "Qué hay aquí" : "Decir qué hay aquí"}</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
+      card.dataset.fp = id; loadThumbs();
+      const m = ctr(f.r); lookAt(m[0], m[1], 0, Math.max(cam.scale, 2.2));
     } else {
       const all = [...M.zonas.values()].sort((a, c) => zonaOrden(a.z) - zonaOrden(c.z)), mine = new Set(plan.asg[id] || []);
-      show("fpedit", `<div class="mpx-ch"><div><b>¿Qué hay en este edificio?</b><small>${esc((fpById.get(id) || {}).n || "")}</small></div><button type="button" data-a="close" aria-label="Cerrar">✕</button></div>
+      show("fpedit", head("¿Qué hay en este edificio?", esc((fpById.get(id) || {}).n || ""), true) + `
         <div class="mpx-bd"><label class="fld"><span>Nombre del edificio</span><input type="text" maxlength="40" data-fpname value="${esc(plan.names[id] || "")}" placeholder="${esc(f.n)}"></label>
-          <h4>Marca lo que está aquí</h4>${all.map((z) => { const other = M.zFp[z.z] && M.zFp[z.z] !== id ? M.zFp[z.z] : ""; return `<label class="it"><input type="checkbox" data-z="${esc(z.z)}"${mine.has(z.z) ? " checked" : ""}><span>${esc(z.name)}${other ? `<br><small>ahora en ${esc(fpName(other))}</small>` : ""}</span><small>${nf(z.n)}</small></label>`; }).join("")}</div>
-        <div class="mpx-act"><button type="button" class="sec" data-a="fpcancel">Cancelar</button><button type="button" data-a="fpsave">Guardar</button></div>`);
+          <h4>Marca lo que está aquí</h4>${all.map((z) => { const other = M.zFp[z.z] && M.zFp[z.z] !== id ? M.zFp[z.z] : ""; return `<label class="it"><input type="checkbox" data-z="${esc(z.z)}"${mine.has(z.z) ? " checked" : ""}><span>${esc(z.name)}${other ? `<small>ahora en ${esc(fpName(other))}</small>` : ""}</span><small>${nf(z.n)}</small></label>`; }).join("")}</div>
+        <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="fpsave">Guardar</button></div>`, { push: true, state: { id } });
       card.dataset.fp = id;
     }
-    const m = ctr(f.r); lookAt(m[0], m[1], 0, Math.max(cam.scale, 2.2));
   }
   function saveFp(id) {
     const name = (card.querySelector("[data-fpname]") || {}).value || "", zs = [...card.querySelectorAll("[data-z]")].filter((x) => x.checked).map((x) => x.dataset.z);
     for (const k of Object.keys(plan.asg)) plan.asg[k] = (plan.asg[k] || []).filter((z) => !zs.includes(z));
     plan.asg[id] = zs; for (const k of Object.keys(plan.asg)) if (!plan.asg[k].length) delete plan.asg[k];
     const nm = name.trim().slice(0, 40); if (nm) plan.names[id] = nm; else delete plan.names[id];
-    savePlan(); rebuild(); openFp(id); updHint();
+    savePlan(); rebuild(); st.stack.pop(); openFp(id, false, { keep: true }); updHint(); toast("Edificio guardado");
   }
   function openStage(b) {
     st.sel = null; st.selB = null; need();
-    show("st", `<div class="mpx-ch"><div><b>${esc(b.name)}</b><small>Por ubicar · ${nf(b.n)} artículos en ${nf(b.rooms.length)} lugar${b.rooms.length === 1 ? "" : "es"}</small></div><button type="button" data-a="close" aria-label="Cerrar">✕</button></div>
+    show("st", head(b.name, `Por ubicar · ${nf(b.n)} artículos en ${nf(b.rooms.length)} lugar${b.rooms.length === 1 ? "" : "es"}`) + `
       <div class="mpx-bd"><label class="fld"><span>Llevar todo este grupo a</span><select data-stagez="${esc(b.z)}">${fpOptions("")}</select></label><h4>Lugares</h4>${b.rooms.map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("")}</div>`);
   }
-  function personCard(pk) {
+  function personCard(pk, opt) {
     const q = M.people.get(pk); if (!q) return;
     st.hlPer = pk; st.hl = new Set(q.rooms.map(([r]) => r.key)); st.sel = null; st.selB = null;
     const rs = q.rooms.slice().sort((a, b) => b[1] - a[1]);
-    show("per", `<div class="mpx-ch"><div><b>${esc((M.d.pl && M.d.pl[pk]) || pk)}</b><small>${nf(q.n)} artículos en ${rs.length} lugar${rs.length === 1 ? "" : "es"} (marcados en amarillo)</small></div><button type="button" data-a="close" aria-label="Cerrar">✕</button></div>
-      <div class="mpx-bd"><h4>Dónde está lo que resguarda</h4>${rs.map(([r, c]) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}<br><small>${esc(where(r))}</small></span><small>${nf(c)}</small></button>`).join("")}</div>
-      <div class="mpx-act"><button type="button" data-a="per" class="sec">Ver resguardante</button></div>`);
+    show("per", head((M.d.pl && M.d.pl[pk]) || pk, `${nf(q.n)} artículos en ${rs.length} lugar${rs.length === 1 ? "" : "es"} (marcados en amarillo)`) + `
+      <div class="mpx-bd"><h4>Dónde está lo que resguarda</h4>${rs.map(([r, c]) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}<small>${esc(where(r))}</small></span><small>${nf(c)}</small></button>`).join("")}</div>
+      <div class="mpx-act"><button type="button" data-a="per" class="sec">Ver resguardante</button></div>`, Object.assign({ state: { per: pk } }, opt || {}));
     card.dataset.per = pk;
-    if (rs.length > 3) fitView(true, allBox()); else if (rs.length && rs[0][0].box) { const m = ctr(rs[0][0].box); lookAt(m[0], m[1], rs[0][0].box.z1, Math.max(1.1, Math.min(cam.scale, 1.6))); }
+    if (rs.length > 3) fitView(true, allBox(), true); else if (rs.length && rs[0][0].box) { const m = ctr(rs[0][0].box); lookAt(m[0], m[1], rs[0][0].box.z1, Math.max(1.1, Math.min(cam.scale, 1.6))); }
     need();
   }
   function itemCard(tok) {
@@ -540,12 +733,104 @@ function mount(el, data, opts) {
     card.querySelector(".mpx-ch small").textContent = `Marbete ${it.mb || ""} · ${it.ds || ""} · con ${(M.d.pl && M.d.pl[it.p]) || it.p} · ${where(r)}`;
   }
 
-  /* ---------- fotos de edificios ---------- */
-  async function loadThumbs(id) {
+  /* ---------- directorio de lugares ---------- */
+  function openDir(opt) {
+    st.route = null; st.tour = null;
+    const fps = M.fps.filter((b) => b.rooms.length).sort((a, b) => fpName(a.id).localeCompare(fpName(b.id), "es", { numeric: true }));
+    const empty = M.fps.filter((b) => !b.rooms.length);
+    const rows = fps.map((b) => { const pct = b.n ? Math.round(((b.si + b.no) / b.n) * 100) : 0; return `<button type="button" class="bh" data-fp="${b.id}"><span class="ico" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(120,230,190,.12)">🏫</span><b>${esc(fpName(b.id))}</b><small>${nf(b.rooms.length)} lugar${b.rooms.length === 1 ? "" : "es"} · ${pct}%</small></button>` + b.rooms.slice().sort((a, c) => a.name.localeCompare(c.name, "es")).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}<small>${b.up ? pisoTxt(r.key) : ""}${b.up && info(r.key).ref ? " · " : ""}${esc(info(r.key).ref || "")}</small></span><small>${nf(r.n)}</small></button>`).join(""); }).join("");
+    const pois = plan.poi.slice().sort((a, b) => (a.t + a.n).localeCompare(b.t + b.n, "es")).map((p) => { const ty = POI[p.t] || POI.otro; return `<button type="button" class="it" data-poi="${esc(p.id)}"><span class="ico">${ty.e}</span><span>${esc(p.n || ty.n)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span></button>`; }).join("");
+    const stg = M.stage.map((b) => `<button type="button" class="it" data-stage="${esc(b.z)}"><em style="background:#f1c04b"></em><span>${esc(b.name)}</span><small>${nf(b.rooms.length)} lugares</small></button>`).join("");
+    show("dir", head("Lugares del plantel", `${nf(M.rooms.size)} áreas · ${nf(fps.length)} edificios con contenido`) + `<div class="mpx-bd">
+      <div class="mpx-act" style="padding:8px 6px 4px"><button type="button" class="blue" data-a="tour">${IC.route}Ruta de revisión</button><button type="button" class="sec" data-a="poiadd">${IC.pin}Agregar punto</button><button type="button" class="sec" data-a="png">${IC.dl}Descargar plano</button></div>
+      <h4>Puntos útiles</h4><button type="button" class="it" data-a="gate"><span class="ico">🚶</span><span>Entrada principal<small>Sobre la avenida, junto al estacionamiento</small></span></button>${pois || `<p style="font-size:13px;color:rgba(200,235,222,.7)">Agrega baños, bebederos, escaleras, salidas o el punto de reunión con «Agregar punto».</p>`}
+      ${rows ? `<h4>Edificios y sus lugares</h4>${rows}` : ""}
+      ${empty.length ? `<h4>Edificios sin datos todavía</h4>${empty.map((b) => `<button type="button" class="it" data-fp="${b.id}"><span class="ico">🏚️</span><span>${esc(fpName(b.id))}</span></button>`).join("")}` : ""}
+      ${stg ? `<h4>Por ubicar (sin edificio)</h4>${stg}` : ""}</div>`, Object.assign({ tall: true }, opt || {}));
+  }
+
+  /* ---------- cómo llegar ---------- */
+  function goTo(kind, key) {
+    let target, name, extra = [], fpid = null, center;
+    if (kind === "room") { const r = M.rooms.get(key); if (!r || !r.fp) return; fpid = r.fp.id; target = { rect: r.fp.f.r }; name = r.name; center = ctr(r.box); if (r.fp.up && info(r.key).p === 1) extra.push("Sube a la planta alta."); if (info(r.key).ref) extra.push("Referencia: " + info(r.key).ref); }
+    else if (kind === "fp") { const b = M.fpMap.get(key); if (!b) return; fpid = key; target = { rect: b.f.r }; name = fpName(key); center = ctr(b.f.r); }
+    else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return; target = { pt: [p.x, p.y] }; name = p.n || (POI[p.t] || POI.otro).n; center = [p.x, p.y]; if (p.nota) extra.push(p.nota); }
+    else return;
+    const from = st.me && fit ? [st.me.x, st.me.y] : null;
+    const r = route(from, target); r.fp = fpid; st.route = r; st.tour = null;
+    const steps = indicaciones(r, name.charAt(0).toUpperCase() + name.slice(1), center, extra);
+    const mins = Math.max(1, Math.round(r.m / 1.2 / 60));
+    show("go", head("Cómo llegar a " + name, `${from ? "Desde donde estás" : "Desde la entrada principal"} · unos ${nf(Math.round(r.m / 5) * 5 || 5)} m · ${mins} min caminando`, true) + `
+      <div class="mpx-bd"><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>${!from ? `<p style="font-size:13px;color:rgba(200,235,222,.7)">Con tu ubicación activada (botón de GPS) la ruta sale desde donde estás.</p>` : ""}</div>
+      <div class="mpx-act"><button type="button" class="sec" data-a="back">Listo</button></div>`, { push: true, state: { kind, key } });
+    const bd = bboxPts(r.pts.concat([center])); fitView(true, { x0: bd.x0 - 20, y0: bd.y0 - 20, x1: bd.x1 + 20, y1: bd.y1 + 20 }, true); need();
+  }
+  /* ruta de revisión: edificios con artículos sin revisar, en el orden más corto desde la entrada */
+  function openTour(opt) {
+    const pend = M.fps.filter((b) => b.rooms.some((r) => r.n - r.si - r.no > 0));
+    if (!pend.length) { show("tour", head("Ruta de revisión", "No hay pendientes en los edificios ubicados", true) + `<div class="mpx-bd"><p>Todo lo que está ubicado en el mapa ya se revisó. Si faltan áreas, ubícalas primero en sus edificios.</p></div>`, Object.assign({ push: true }, opt || {})); return; }
+    const order = [], left = pend.slice(); let cur = null;
+    while (left.length) { let bi = 0, bd = Infinity; for (let i = 0; i < left.length; i++) { const r = route(cur, { rect: left[i].f.r }); if (r.m < bd) { bd = r.m; bi = i; } } const b = left.splice(bi, 1)[0]; order.push(b); cur = nearRect(b.f.r, ctr(b.f.r)); cur = route(cur, { rect: b.f.r }).end; }
+    let pts = [], total = 0, from = null;
+    for (const b of order) { const r = route(from, { rect: b.f.r }); pts = pts.concat(from ? r.pts.slice(1) : r.pts); total += r.m; from = r.end; }
+    st.tour = { pts, fps: order.map((b) => b.id) }; st.route = null;
+    const rows = order.map((b, i) => { const p = b.rooms.reduce((s, r) => s + (r.n - r.si - r.no), 0), rr = b.rooms.filter((r) => r.n - r.si - r.no > 0).length; return `<button type="button" class="it" data-fp="${b.id}"><span class="ico" style="background:#2a6fdb;color:#fff;font-weight:800;font-size:13px">${i + 1}</span><span>${esc(fpName(b.id))}<small>${nf(rr)} lugar${rr === 1 ? "" : "es"} con pendientes</small></span><small>${nf(p)} sin revisar</small></button>`; }).join("");
+    show("tour", head("Ruta de revisión", `${order.length} edificio${order.length === 1 ? "" : "s"} · unos ${nf(Math.round(total / 10) * 10)} m caminando · ${Math.max(1, Math.round(total / 1.2 / 60))} min`, true) + `<div class="mpx-bd"><p>Empieza en la entrada y sigue los números. Así recorres todo lo que falta revisar sin regresar de más.</p>${rows}</div>`, Object.assign({ push: true, tall: true }, opt || {}));
+    fitView(true, lotBox, true); need();
+  }
+
+  /* ---------- puntos útiles ---------- */
+  function openPoi(p, opt) {
+    st.selP = p.id; st.sel = null; st.selB = null; need(); const ty = POI[p.t] || POI.otro;
+    show("poi", head(`${ty.e} ${p.n || ty.n}`, esc(ty.n)) + `<div class="mpx-bd">${p.nota ? `<div class="ref">${esc(p.nota)}</div>` : ""}<h4>Fotos</h4>${photoStrip("p" + p.id.replace(/[^a-z0-9]/g, "").slice(0, 15), p.n || ty.n)}</div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="poiedit">${IC.edit}Editar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id: p.id } }, opt || {}));
+    card.dataset.poi = p.id; loadThumbs(); lookAt(p.x, p.y, 0, Math.max(cam.scale, 2.4));
+  }
+  function poiForm(p) {
+    const t = (p && p.t) || (st.addPoi && st.addPoi.t) || "bano";
+    show("poiform", head(p ? "Editar punto" : "Nuevo punto", p ? "" : st.addPoi && st.addPoi.pt ? "Ya marcaste el lugar. Elige qué es." : "Toca en el mapa dónde está.", true) + `<div class="mpx-bd">
+      <div class="pois" role="group" aria-label="Tipo de punto">${Object.entries(POI).map(([k, v]) => `<button type="button" data-pt="${k}" aria-pressed="${k === t ? "true" : "false"}"><span>${v.e}</span>${esc(v.n)}</button>`).join("")}</div>
+      <label class="fld"><span>Nombre (opcional)</span><input type="text" maxlength="40" data-v="pn" value="${esc((p && p.n) || "")}" placeholder="Ej.: Baños de mujeres"></label>
+      <label class="fld"><span>Nota (opcional)</span><textarea data-v="pnota" maxlength="200" placeholder="Ej.: al fondo del pasillo, junto al edificio blanco">${esc((p && p.nota) || "")}</textarea></label></div>
+      <div class="mpx-act">${p ? `<button type="button" class="bad" data-a="poidel">Borrar</button>` : ""}<button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="poisave"${!p && !(st.addPoi && st.addPoi.pt) ? " disabled" : ""}>Guardar</button></div>`, st.cardKind === "poiform" ? { keep: true, state: { id: p ? p.id : "" } } : { push: true, state: { id: p ? p.id : "" } });
+    card.dataset.poi = p ? p.id : "";
+  }
+  function poiSave() {
+    const id = card.dataset.poi, t = card.querySelector("[data-pt][aria-pressed=true]").dataset.pt, n = card.querySelector('[data-v="pn"]').value.trim().slice(0, 40), nota = card.querySelector('[data-v="pnota"]').value.trim().slice(0, 200);
+    let p = id ? plan.poi.find((x) => x.id === id) : null;
+    if (!p) { if (!st.addPoi || !st.addPoi.pt) return; p = { id: uid().slice(0, 12), x: Math.round(st.addPoi.pt[0] * 10) / 10, y: Math.round(st.addPoi.pt[1] * 10) / 10 }; plan.poi.push(p); }
+    p.t = t; if (n) p.n = n; else delete p.n; if (nota) p.nota = nota; else delete p.nota; p.at = Date.now();
+    st.addPoi = null; savePlan(); toast("Punto guardado"); st.stack = []; openPoi(p);
+  }
+
+  /* ---------- compartir y descargar ---------- */
+  async function share() {
+    const s = JSON.parse(card.dataset.state || "{}"); let title = "", text = "", url = "";
+    if (s.kind === "room") { const r = M.rooms.get(s.key); if (!r) return; title = r.name; text = `${r.name} — ${where(r)}${info(r.key).ref ? ". " + info(r.key).ref : ""}.`; url = opts.link ? opts.link("room", r.key) : ""; }
+    else if (s.kind === "fp") { title = fpName(s.id); text = `${title} — CONALEP Chetumal.`; url = opts.link ? opts.link("fp", s.id) : ""; }
+    else if (s.kind === "poi") { const p = plan.poi.find((x) => x.id === s.id); if (!p) return; title = p.n || (POI[p.t] || POI.otro).n; text = `${title}${p.nota ? " — " + p.nota : ""}.`; url = opts.link ? opts.link("poi", p.id) : ""; }
+    const full = text + (url ? " Ver en el mapa: " + url : "");
+    try { if (navigator.share) { await navigator.share({ title, text, url: url || undefined }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(full); toast("Copiado. Pégalo en WhatsApp o donde quieras."); } catch (e) { toast(full); }
+  }
+  function downloadPng() {
+    const was = { route: st.route, tour: st.tour }; draw(performance.now());
+    try {
+      const c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height + 60 * S.dpr; const g = c.getContext("2d");
+      g.fillStyle = "#0a1a19"; g.fillRect(0, 0, c.width, c.height); g.drawImage(cv, 0, 0);
+      g.fillStyle = "#e8f4ef"; g.font = `700 ${16 * S.dpr}px system-ui,sans-serif`; g.fillText("CONALEP Chetumal · Plano del plantel", 14 * S.dpr, cv.height + 26 * S.dpr);
+      g.font = `${12 * S.dpr}px system-ui,sans-serif`; g.fillStyle = "rgba(200,235,222,.8)"; g.fillText(new Date().toLocaleDateString("es-MX", { year: "numeric", month: "long", day: "numeric" }), 14 * S.dpr, cv.height + 46 * S.dpr);
+      c.toBlob((b) => { if (!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "plano-conalep.png"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast("Plano descargado"); }, "image/png");
+    } catch (e) { toast("No se pudo descargar el plano"); }
+    void was;
+  }
+
+  /* ---------- fotos ---------- */
+  async function loadThumbs() {
     if (!opts.fotoGet) return;
     for (const img of card.querySelectorAll("img[data-src]")) {
-      const fid = img.dataset.src, k = id + "/" + fid;
-      try { if (!thumbs.has(k)) thumbs.set(k, opts.fotoGet(id, fid)); img.src = await thumbs.get(k); } catch (e) { thumbs.delete(k); img.alt = "No se pudo cargar"; }
+      const fid = img.dataset.src, bid = img.dataset.bid, k = bid + "/" + fid;
+      try { if (!thumbs.has(k)) thumbs.set(k, opts.fotoGet(bid, fid)); img.src = await thumbs.get(k); } catch (e) { thumbs.delete(k); img.alt = "No se pudo cargar"; }
     }
   }
   function shrink(file) {
@@ -555,24 +840,26 @@ function mount(el, data, opts) {
       im.onerror = () => { URL.revokeObjectURL(u); bad(new Error("img")); }; im.src = u;
     });
   }
+  let photoBid = "";
   fileIn.addEventListener("change", async () => {
-    const f = fileIn.files && fileIn.files[0], id = card.dataset.fp; fileIn.value = ""; if (!f || !id || !opts.fotoPut) return;
+    const f = fileIn.files && fileIn.files[0], bid = photoBid; fileIn.value = ""; if (!f || !bid || !opts.fotoPut) return;
     const btn = card.querySelector('[data-a="foto"]'); if (btn) { btn.disabled = true; btn.textContent = "Subiendo…"; }
     try {
-      const d = await shrink(f), fid = await opts.fotoPut(id, d);
-      (plan.fotos[id] = plan.fotos[id] || []).push({ id: fid, at: Date.now() }); if (plan.fotos[id].length > 60) plan.fotos[id] = plan.fotos[id].slice(-60);
-      thumbs.set(id + "/" + fid, Promise.resolve(d)); savePlan(); if (st.cardKind === "fp" && card.dataset.fp === id) openFp(id);
+      const d = await shrink(f), fid = await opts.fotoPut(bid, d);
+      (plan.fotos[bid] = plan.fotos[bid] || []).push({ id: fid, at: Date.now() }); if (plan.fotos[bid].length > 60) plan.fotos[bid] = plan.fotos[bid].slice(-60);
+      thumbs.set(bid + "/" + fid, Promise.resolve(d)); savePlan(); toast("Foto agregada");
+      const s = JSON.parse(card.dataset.state || "{}"); reopen(s);
     } catch (e) { if (btn) { btn.disabled = false; btn.textContent = "No se pudo. Reintentar"; } }
   });
 
-  /* ---------- GPS ---------- */
+  /* ---------- GPS y brújula ---------- */
   const geoOk = () => typeof navigator !== "undefined" && navigator.geolocation;
   function gpsCard(msg) {
     const n = plan.geo.pts.length;
-    const steps = `<ol><li>Párate en un lugar que reconozcas en el plano: la puerta de entrada, la esquina de un edificio, el centro de la cancha.</li><li>Toca ese mismo lugar en el mapa (aparece una cruz).</li><li>Toca «Estoy aquí» y espera unos segundos quieto.</li><li>Repite en otro punto lejano (por ejemplo al fondo, junto al campo). Con 2 o 3 puntos queda bien.</li></ol>`;
-    show("gps", `<div class="mpx-ch"><div><b>${fit ? "Tu ubicación en el plantel" : "Ubicarte en el plano"}</b><small>${n ? `${n} punto${n === 1 ? "" : "s"} de referencia guardado${n === 1 ? "" : "s"}${n === 1 ? " · agrega otro lejano para más precisión" : ""}` : "Primero hay que enseñarle al mapa dónde está la escuela"}</small></div><button type="button" data-a="close" aria-label="Cerrar">✕</button></div>
-      <div class="mpx-bd">${msg ? `<p><b>${esc(msg)}</b></p>` : ""}${st.cal ? `<p>${st.cal.pt ? "Si la cruz está donde estás parado, toca «Estoy aquí». Si no, toca otra vez en el mapa." : "Toca en el mapa el lugar exacto donde estás parado."}</p>` : fit ? `<p>El punto azul eres tú. Afuera el celular se equivoca unos 5 a 15 metros; dentro de los edificios puede ser más.</p>${plan.geo.pts.length < 2 ? steps : ""}` : steps}</div>
-      <div class="mpx-act">${st.cal ? `<button type="button" class="blue" data-a="calhere"${st.cal.pt ? "" : " disabled"}>${st.cal.pt ? "Estoy aquí" : "Toca tu lugar en el mapa"}</button><button type="button" class="sec" data-a="calend">Listo</button>` : `<button type="button" class="blue" data-a="calstart">${n ? "Agregar punto de referencia" : "Empezar"}</button>${n ? `<button type="button" class="sec" data-a="calclear">Borrar puntos</button>` : ""}`}</div>`);
+    const steps = `<ol><li>Párate en un lugar que reconozcas en el plano: la entrada principal, la esquina de un edificio, el centro de la cancha.</li><li>Toca ese mismo lugar en el mapa (aparece una cruz).</li><li>Toca «Estoy aquí» y espera unos segundos quieto.</li><li>Repite en otro punto lejano (por ejemplo al fondo, junto al campo). Con 2 o 3 puntos queda bien.</li></ol>`;
+    show("gps", head(fit ? "Tu ubicación en el plantel" : "Ubicarte en el plano", n ? `${n} punto${n === 1 ? "" : "s"} de referencia guardado${n === 1 ? "" : "s"}${n === 1 ? " · agrega otro lejano para más precisión" : ""}` : "Primero hay que enseñarle al mapa dónde está la escuela (solo una vez, para todos)") + `
+      <div class="mpx-bd">${msg ? `<p><b>${esc(msg)}</b></p>` : ""}${st.cal ? `<p>${st.cal.pt ? "Si la cruz está donde estás parado, toca «Estoy aquí». Si no, toca otra vez en el mapa." : "Toca en el mapa el lugar exacto donde estás parado."}</p>` : fit ? `<p>El punto azul eres tú y el abanico muestra hacia dónde miras. Afuera el celular se equivoca unos 5 a 15 metros; dentro de los edificios puede ser más.</p>${n < 2 ? steps : ""}` : steps}</div>
+      <div class="mpx-act">${st.cal ? `<button type="button" class="blue" data-a="calhere"${st.cal.pt ? "" : " disabled"}>${st.cal.pt ? "Estoy aquí" : "Toca tu lugar en el mapa"}</button><button type="button" class="sec" data-a="calend">Listo</button>` : `${fit ? `<button type="button" class="blue" data-a="follow">${st.follow ? "Dejar de seguirme" : "Seguirme"}</button>` : ""}<button type="button" class="${fit ? "sec" : "blue"}" data-a="calstart">${n ? "Agregar punto de referencia" : "Empezar"}</button>${n ? `<button type="button" class="sec" data-a="calclear">Borrar puntos</button>` : ""}`}</div>`);
     need();
   }
   function sample(ms) {
@@ -590,14 +877,24 @@ function mount(el, data, opts) {
     });
   }
   const geoErr = (e) => (e && e.code === 1 ? "El celular no dio permiso de ubicación. Actívalo para este sitio en los ajustes del navegador." : "No llegó la señal de ubicación. Sal a un lugar abierto y vuelve a intentar.");
+  function onOrient(e) {
+    let h = null; if (typeof e.webkitCompassHeading === "number") h = e.webkitCompassHeading; else if (e.absolute && typeof e.alpha === "number") h = 360 - e.alpha;
+    if (h == null) return; const sc2 = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle : 0; st.head = (h + sc2 + 360) % 360; need();
+  }
+  async function startCompass() {
+    try { if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") return; } } catch (e) { return; }
+    window.addEventListener("deviceorientationabsolute", onOrient); window.addEventListener("deviceorientation", onOrient);
+  }
+  function stopCompass() { window.removeEventListener("deviceorientationabsolute", onOrient); window.removeEventListener("deviceorientation", onOrient); st.head = null; }
   function startTrack() {
     if (!geoOk() || st.watch != null || !fit) return;
     st.watch = navigator.geolocation.watchPosition((p) => {
-      const w = geoTo(fit, p.coords.latitude, p.coords.longitude); st.me = { x: w[0], y: w[1], acc: p.coords.accuracy || 30 }; nearest(); need();
+      const w = geoTo(fit, p.coords.latitude, p.coords.longitude); st.me = { x: w[0], y: w[1], acc: p.coords.accuracy || 30 }; nearest();
+      if (st.follow && !cam.anim) lookAt(st.me.x, st.me.y, 0, Math.max(cam.scale, 2.4)); need();
     }, (e) => { stopTrack(); gpsCard(geoErr(e)); }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
     $q('[data-a="gps"]').setAttribute("aria-pressed", "true");
   }
-  function stopTrack() { if (st.watch != null && geoOk()) navigator.geolocation.clearWatch(st.watch); st.watch = null; st.me = null; chip.hidden = true; $q('[data-a="gps"]').setAttribute("aria-pressed", "false"); need(); }
+  function stopTrack() { if (st.watch != null && geoOk()) navigator.geolocation.clearWatch(st.watch); st.watch = null; st.me = null; st.follow = false; stopCompass(); chip.hidden = true; $q('[data-a="gps"]').setAttribute("aria-pressed", "false"); need(); }
   function nearest() {
     if (!st.me) return; let best = null;
     for (const f of CAMPUS.edificios) { const dx = Math.max(f.r.x0 - st.me.x, 0, st.me.x - f.r.x1), dy = Math.max(f.r.y0 - st.me.y, 0, st.me.y - f.r.y1), d = Math.hypot(dx, dy) / UPM; if (!best || d < best.d) best = { f, d }; }
@@ -610,17 +907,19 @@ function mount(el, data, opts) {
   function search(q) {
     q = norm(q); res.innerHTML = ""; clr.hidden = !q; if (q.length < 2) { res.hidden = true; return; }
     const out = [];
-    for (const f of CAMPUS.edificios) if (norm(fpName(f.id)).includes(q)) out.push({ k: "fp", id: f.id, t: fpName(f.id), s: "Edificio del plantel", i: "⌂", w: 0 });
-    for (const r of M.rooms.values()) if (norm(r.name).includes(q) || norm(r.key).includes(q)) out.push({ k: "room", id: r.key, t: r.name, s: where(r) + " · " + nf(r.n) + " artículos", i: "▦", w: 1 });
+    for (const p of plan.poi) { const ty = POI[p.t] || POI.otro; if (norm((p.n || "") + " " + ty.n + " " + (p.nota || "")).includes(q)) out.push({ k: "poi", id: p.id, t: p.n || ty.n, s: ty.n + (p.nota ? " · " + p.nota : ""), i: ty.e, w: 0 }); }
+    for (const f of CAMPUS.edificios) if (norm(fpName(f.id)).includes(q)) out.push({ k: "fp", id: f.id, t: fpName(f.id), s: "Edificio del plantel", i: "🏫", w: 0 });
+    for (const r of M.rooms.values()) if (norm(r.name).includes(q) || norm(r.key).includes(q) || norm(info(r.key).ref).includes(q)) out.push({ k: "room", id: r.key, t: r.name, s: where(r) + " · " + nf(r.n) + " artículos", i: "▦", w: 1 });
     for (const [pk, p] of M.people) { const nm = (M.d.pl && M.d.pl[pk]) || pk; if (norm(nm).includes(q)) out.push({ k: "per", id: pk, t: nm, s: nf(p.n) + " artículos en " + p.rooms.length + " lugar(es)", i: "●", w: 2 }); }
     if (/\d/.test(q) || q.length > 3) { let n = 0; for (const it of M.d.items) { if (n >= 8) break; if (String(it.mb || "").toUpperCase() === q || norm(it.mb).startsWith(q) || norm(it.ds).includes(q)) { const r = M.rooms.get(it.a == null ? "" : it.a); out.push({ k: "item", id: it.k, t: it.ds || "Artículo", s: "Marbete " + (it.mb || "") + (r ? " · " + r.name : ""), i: "#", w: 3 }); n++; } } }
     out.sort((a, b) => a.w - b.w);
-    res.innerHTML = out.slice(0, 14).map((o, i) => `<button type="button" data-i="${i}"><i>${o.i}</i><span><b>${esc(o.t)}</b><small>${esc(o.s)}</small></span></button>`).join("") || `<button type="button" disabled><span><b>Nada con «${esc(q.toLowerCase())}»</b><small>Prueba con otra palabra o el número de marbete</small></span></button>`;
-    res._o = out.slice(0, 14); res.hidden = false;
+    res.innerHTML = out.slice(0, 16).map((o, i) => `<button type="button" data-i="${i}"><i>${o.i}</i><span><b>${esc(o.t)}</b><small>${esc(o.s)}</small></span></button>`).join("") || `<button type="button" disabled><span><b>Nada con «${esc(q.toLowerCase())}»</b><small>Prueba con otra palabra o abre «Lugares» para ver la lista completa</small></span></button>`;
+    res._o = out.slice(0, 16); res.hidden = false;
   }
   function choose(o) {
-    res.hidden = true; inp.blur(); st.hl = new Set(); st.hlPer = null;
+    res.hidden = true; inp.blur(); st.hl = new Set(); st.hlPer = null; st.route = null; st.tour = null;
     if (o.k === "fp") openFp(o.id);
+    else if (o.k === "poi") { const p = plan.poi.find((x) => x.id === o.id); if (p) openPoi(p); }
     else if (o.k === "room") { st.hl = new Set([o.id]); const r = M.rooms.get(o.id); if (r) openRoom(r); }
     else if (o.k === "per") personCard(o.id); else itemCard(o.id);
   }
@@ -630,78 +929,112 @@ function mount(el, data, opts) {
   function pos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   cv.addEventListener("pointerdown", (e) => {
     try { cv.setPointerCapture(e.pointerId); } catch (x) {} ptr.set(e.pointerId, pos(e)); cam.anim = null; res.hidden = true;
-    if (ptr.size === 1) { const [x, y] = pos(e); tap = { x, y, t: performance.now(), moved: false }; drag = { x, y }; }
-    else if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.scale, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, tx: cam.tx, ty: cam.ty }; drag = null; if (tap) tap.moved = true; }
+    if (ptr.size === 1) { const [x, y] = pos(e); tap = { x, y, t: performance.now(), moved: false }; drag = { x, y, rot: e.button === 2 || e.shiftKey || e.ctrlKey }; }
+    else if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.scale, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, tx: cam.tx, ty: cam.ty, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), yaw: cam.yaw }; drag = null; if (tap) tap.moved = true; }
   });
+  cv.addEventListener("contextmenu", (e) => e.preventDefault());
   cv.addEventListener("pointermove", (e) => {
     const p = pos(e);
     if (!ptr.has(e.pointerId)) { hover(p[0], p[1]); return; }
     ptr.set(e.pointerId, p);
     if (ptr.size === 2 && pinch) {
+      st.follow = false;
       const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), k = clamp(pinch.s * (d / pinch.d), 0.15, 12);
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, r = k / pinch.s;
-      cam.scale = k; cam.tx = (mx - S.w / 2) - (pinch.mx - S.w / 2 - pinch.tx) * r; cam.ty = (my - S.h / 2) - (pinch.my - S.h / 2 - pinch.ty) * r; need(); return;
+      cam.scale = k; cam.tx = (mx - S.w / 2) - (pinch.mx - S.w / 2 - pinch.tx) * r; cam.ty = (my - S.h / 2) - (pinch.my - S.h / 2 - pinch.ty) * r;
+      // girar con dos dedos
+      let da = Math.atan2(b[1] - a[1], b[0] - a[0]) - pinch.ang; if (da > Math.PI) da -= TAU; if (da < -Math.PI) da += TAU; if (Math.abs(da) > 0.08) cam.yaw = pinch.yaw - da;
+      need(); return;
     }
     if (!drag) return;
     const dx = p[0] - drag.x, dy = p[1] - drag.y;
     if (tap && Math.hypot(p[0] - tap.x, p[1] - tap.y) > 6) tap.moved = true;
-    if (!tap || tap.moved) { cam.yaw -= dx * 0.0085; cam.pitch = clamp(cam.pitch + dy * 0.0055, 0.38, 1.35); drag.x = p[0]; drag.y = p[1]; need(); }
+    if (!tap || tap.moved) {
+      st.follow = false;
+      // un dedo o arrastrar = mover el mapa · dos dedos = acercar y girar · clic derecho o Shift = girar e inclinar
+      if (drag.rot) { if (Math.abs(dy) > Math.abs(dx)) cam.pitch = clamp(cam.pitch + dy * 0.0055, 0.38, 1.45); else cam.yaw -= dx * 0.0085; }
+      else { cam.tx += dx; cam.ty += dy; }
+      drag.x = p[0]; drag.y = p[1]; need();
+    }
   });
   const up = (e) => {
     const was = ptr.has(e.pointerId); ptr.delete(e.pointerId); if (!was) return;
     if (ptr.size < 2) pinch = null;
-    if (ptr.size === 0) {
-      if (tap && !tap.moved && performance.now() - tap.t < 500) onTap(tap.x, tap.y);
-      drag = null; tap = null;
-    }
+    if (ptr.size === 0) { if (tap && !tap.moved && performance.now() - tap.t < 500) onTap(tap.x, tap.y); drag = null; tap = null; }
+    else if (ptr.size === 1) { const [p] = [...ptr.values()]; drag = { x: p[0], y: p[1] }; }
   };
   function onTap(x, y) {
     if (st.cal) { st.cal.pt = unproj(x, y); gpsCard(); return; }
+    if (st.addPoi) { st.addPoi.pt = unproj(x, y); const t = card.querySelector("[data-pt][aria-pressed=true]"); if (t) st.addPoi.t = t.dataset.pt; poiForm(null); return; }
     const h = hit(x, y); st.hl = new Set(); st.hlPer = null;
-    if (h && h.kind === "room") openRoom(h.r);
-    else if (h && h.kind === "fp") openFp(h.b.id);
+    if (h && h.kind === "room") { st.route = null; st.tour = null; openRoom(h.r); }
+    else if (h && h.kind === "fp") { st.route = null; st.tour = null; openFp(h.b.id); }
     else if (h && h.kind === "st") openStage(h.b);
-    else if (!card.hidden && st.cardKind !== "gps") closeCard(); else need();
+    else if (h && h.kind === "poi") { st.route = null; openPoi(h.p); }
+    else if (h && h.kind === "gate") { toast("Entrada principal, sobre la avenida"); }
+    else if (!card.hidden && !["gps", "go", "tour", "poiform", "redit", "fpedit"].includes(st.cardKind)) closeCard(); else need();
   }
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
-  cv.addEventListener("wheel", (e) => { e.preventDefault(); const p = pos(e), k = clamp(cam.scale * Math.exp(-e.deltaY * 0.0015), 0.15, 12), r = k / cam.scale; cam.tx = (p[0] - S.w / 2) - (p[0] - S.w / 2 - cam.tx) * r; cam.ty = (p[1] - S.h / 2) - (p[1] - S.h / 2 - cam.ty) * r; cam.scale = k; need(); }, { passive: false });
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); st.follow = false; const p = pos(e), k = clamp(cam.scale * Math.exp(-e.deltaY * 0.0015), 0.15, 12), r = k / cam.scale; cam.tx = (p[0] - S.w / 2) - (p[0] - S.w / 2 - cam.tx) * r; cam.ty = (p[1] - S.h / 2) - (p[1] - S.h / 2 - cam.ty) * r; cam.scale = k; need(); }, { passive: false });
   cv.addEventListener("keydown", (e) => {
     const k = e.key; let used = true;
-    if (k === "ArrowLeft") cam.yaw += 0.12; else if (k === "ArrowRight") cam.yaw -= 0.12; else if (k === "ArrowUp") cam.pitch = clamp(cam.pitch - 0.08, 0.38, 1.35); else if (k === "ArrowDown") cam.pitch = clamp(cam.pitch + 0.08, 0.38, 1.35);
+    if (k === "ArrowLeft") cam.tx += 40; else if (k === "ArrowRight") cam.tx -= 40; else if (k === "ArrowUp") cam.ty += 40; else if (k === "ArrowDown") cam.ty -= 40;
+    else if (k === "q" || k === "Q") cam.yaw += 0.12; else if (k === "e" || k === "E") cam.yaw -= 0.12;
     else if (k === "+" || k === "=") zoom(1.25); else if (k === "-") zoom(0.8); else if (k === "Escape") closeCard(); else used = false;
     if (used) { e.preventDefault(); need(); }
   });
   function zoom(f) { const k = clamp(cam.scale * f, 0.15, 12), r = k / cam.scale; cam.tx *= r; cam.ty *= r; cam.scale = k; need(); }
   function hover(x, y) {
-    const h = hit(x, y), key = h ? (h.kind === "room" ? h.r : h.kind === "fp" ? h.b : h.b) : null;
+    const h = hit(x, y), key = h ? (h.r || h.b || h.p || h.kind) : null;
     if (key === st.hover) return; st.hover = key; cv.style.cursor = h ? "pointer" : "grab";
     if (!h) { tip.hidden = true; return; }
-    tip.textContent = h.kind === "room" ? `${h.r.name} · ${nf(h.r.n)}` : h.kind === "fp" ? `${fpName(h.b.id)}${h.b.n ? " · " + nf(h.b.n) : ""}` : `Por ubicar: ${h.b.name}`;
+    tip.textContent = h.kind === "room" ? `${h.r.name} · ${nf(h.r.n)}` : h.kind === "fp" ? `${fpName(h.b.id)}${h.b.n ? " · " + nf(h.b.n) : ""}` : h.kind === "poi" ? (h.p.n || (POI[h.p.t] || POI.otro).n) : h.kind === "gate" ? "Entrada principal" : `Por ubicar: ${h.b.name}`;
     tip.style.left = x + "px"; tip.style.top = y + "px"; tip.hidden = false;
   }
+  function setFloor(f) { st.floor = f; root.querySelectorAll("[data-fl]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.fl === f ? "true" : "false")); need(); }
 
   /* ---------- controles ---------- */
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b || !root.contains(b) || b.disabled) return;
     const a = b.dataset.a, m = b.dataset.m;
     if (m) { st.mode = m; root.querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.m === m ? "true" : "false")); legend(); need(); return; }
+    if (b.dataset.fl) { setFloor(b.dataset.fl); return; }
+    if (b.dataset.p) { card.querySelectorAll("[data-p]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); return; }
+    if (b.dataset.pt) { card.querySelectorAll("[data-pt]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); if (st.addPoi) st.addPoi.t = b.dataset.pt; return; }
     if (b.dataset.i != null && res._o) { choose(res._o[+b.dataset.i]); return; }
-    if (b.dataset.per) { personCard(b.dataset.per); return; }
+    if (b.dataset.per) { personCard(b.dataset.per, { push: true }); return; }
     if (b.dataset.it) { if (opts.onOpen) opts.onOpen("item", b.dataset.it); return; }
-    if (b.dataset.room) { const r = M.rooms.get(b.dataset.room); if (r) { st.hl = new Set([r.key]); openRoom(r); } return; }
-    if (b.dataset.ph) { const k = card.dataset.fp + "/" + b.dataset.ph; try { viewer.querySelector("img").src = await (thumbs.get(k) || opts.fotoGet(card.dataset.fp, b.dataset.ph)); viewer.hidden = false; } catch (x) {} return; }
-    if (a === "close") { st.hl = new Set(); st.hlPer = null; if (st.cal) st.cal = null; closeCard(); }
+    if (b.dataset.room) { const r = M.rooms.get(b.dataset.room); if (r) { st.hl = new Set([r.key]); st.route = null; st.tour = null; openRoom(r, true, { push: true }); } return; }
+    if (b.dataset.fp && !a) { st.route = null; if (st.cardKind !== "tour") st.tour = null; openFp(b.dataset.fp, false, { push: true }); return; }
+    if (b.dataset.poi && !a) { const p = plan.poi.find((x) => x.id === b.dataset.poi); if (p) openPoi(p, { push: true }); return; }
+    if (b.dataset.stage) { const s = M.stage.find((x) => x.z === b.dataset.stage); if (s) openStage(s); return; }
+    if (b.dataset.ph) { const k = b.dataset.bid + "/" + b.dataset.ph; try { viewer.querySelector("img").src = await (thumbs.get(k) || opts.fotoGet(b.dataset.bid, b.dataset.ph)); viewer.hidden = false; } catch (x) {} return; }
+    if (a === "close") { st.hl = new Set(); st.hlPer = null; st.route = null; st.tour = null; if (st.cal) st.cal = null; closeCard(); }
+    else if (a === "back") { if (st.cardKind === "go") st.route = null; if (st.cardKind === "tour") st.tour = null; if (st.cardKind === "poiform") st.addPoi = null; back(); }
     else if (a === "area") { if (opts.onOpen && card.dataset.key != null) opts.onOpen("area", card.dataset.key); }
     else if (a === "per") { if (opts.onOpen && card.dataset.per) opts.onOpen("per", card.dataset.per); }
+    else if (a === "go") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "room") goTo("room", s.key); else if (s.kind === "fp") goTo("fp", s.id); else if (s.kind === "poi") goTo("poi", s.id); }
+    else if (a === "redit") { const r = M.rooms.get(card.dataset.key); if (r) roomEdit(r); }
+    else if (a === "rsave") roomSave();
     else if (a === "fpedit") openFp(card.dataset.fp, true);
-    else if (a === "fpcancel") openFp(card.dataset.fp);
     else if (a === "fpsave") saveFp(card.dataset.fp);
-    else if (a === "foto") fileIn.click();
+    else if (a === "share") share();
+    else if (a === "dir") { st.hl = new Set(); openDir(); }
+    else if (a === "tour") openTour();
+    else if (a === "png") downloadPng();
+    else if (a === "gate") { toast("Entrada principal, sobre la avenida"); lookAt(ENTRADA.x, ENTRADA.y, 0, Math.max(cam.scale, 2)); }
+    else if (a === "poiadd") { st.addPoi = { pt: null, t: "bano" }; poiForm(null); toast("Toca en el mapa dónde está el punto"); }
+    else if (a === "poiedit") { const p = plan.poi.find((x) => x.id === card.dataset.poi); if (p) poiForm(p); }
+    else if (a === "poisave") poiSave();
+    else if (a === "poidel") { const id = card.dataset.poi; plan.poi = plan.poi.filter((x) => x.id !== id); savePlan(); toast("Punto borrado"); closeCard(); }
+    else if (a === "foto") { photoBid = b.dataset.bid; fileIn.click(); }
     else if (a === "vclose") viewer.hidden = true;
     else if (a === "zi") zoom(1.3); else if (a === "zo") zoom(0.77);
-    else if (a === "fit") { st.hl = new Set(); st.hlPer = null; fitView(true, lotBox); }
-    else if (a === "spin") { st.spin = !st.spin; b.setAttribute("aria-pressed", st.spin ? "true" : "false"); need(); }
-    else if (a === "gps") { if (!geoOk()) { gpsCard("Este navegador no puede dar la ubicación."); return; } if (st.watch != null) { stopTrack(); closeCard(); return; } if (fit) { startTrack(); gpsCard(); } else gpsCard(); }
+    else if (a === "north") { if (motion) fly({ yaw: 0 }, 450); else { cam.yaw = 0; need(); } }
+    else if (a === "dim") { const top = cam.pitch < 1.2; dimBtn.textContent = top ? "3D" : "2D"; if (motion) fly({ pitch: top ? PITCH2 : PITCH3 }, 450); else { cam.pitch = top ? PITCH2 : PITCH3; need(); } }
+    else if (a === "fit") { st.hl = new Set(); st.hlPer = null; st.follow = false; fitView(true, lotBox, true); }
+    else if (a === "gps") { if (!geoOk()) { gpsCard("Este navegador no puede dar la ubicación."); return; } if (st.watch != null) { stopTrack(); closeCard(); return; } startCompass(); if (fit) { st.follow = true; startTrack(); } gpsCard(); }
+    else if (a === "follow") { st.follow = !st.follow; if (st.follow && st.me) lookAt(st.me.x, st.me.y, 0, Math.max(cam.scale, 2.4)); gpsCard(); }
     else if (a === "calstart") { st.cal = { pt: null }; gpsCard(); }
     else if (a === "calend") { st.cal = null; if (fit) startTrack(); gpsCard(); }
     else if (a === "calclear") { plan.geo.pts = []; savePlan(); stopTrack(); gpsCard("Puntos borrados. Empieza de nuevo."); }
@@ -716,8 +1049,7 @@ function mount(el, data, opts) {
   });
   root.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.dataset.roomfp != null) { const k = t.dataset.roomfp; if (t.value) plan.room[k] = t.value; else { delete plan.room[k]; } savePlan(); rebuild(); const r = M.rooms.get(k); if (r) openRoom(r); updHint(); }
-    else if (t.dataset.stagez) { if (!t.value) return; const z = t.dataset.stagez; for (const k of Object.keys(plan.asg)) plan.asg[k] = plan.asg[k].filter((x) => x !== z); (plan.asg[t.value] = plan.asg[t.value] || []).push(z); savePlan(); rebuild(); openFp(t.value); updHint(); }
+    if (t.dataset.stagez) { if (!t.value) return; const z = t.dataset.stagez; for (const k of Object.keys(plan.asg)) plan.asg[k] = plan.asg[k].filter((x) => x !== z); (plan.asg[t.value] = plan.asg[t.value] || []).push(z); savePlan(); rebuild(); openFp(t.value); updHint(); toast("Grupo ubicado"); }
   });
   let qt = 0; inp.addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(() => search(inp.value), 120); });
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && res._o && res._o[0]) { e.preventDefault(); choose(res._o[0]); } });
@@ -744,13 +1076,15 @@ function mount(el, data, opts) {
   function setData(d) { D0 = d; const first = !M; rebuild(); legend(); if (first) { size(); fitView(false); } else if (!st.sel && st.cardKind === "room") closeCard(); updHint(); }
   size(); setData(data); fitView(false); updHint();
   if (data.items.length === 0) { const e2 = document.createElement("div"); e2.style.cssText = "position:absolute;left:0;right:0;bottom:90px;text-align:center;color:rgba(214,240,230,.8);font-size:14px;padding:0 24px;pointer-events:none"; e2.textContent = "Todavía no hay artículos para colocar en el mapa."; root.appendChild(e2); }
-  return {
+  const api = {
     setData,
-    setPlan(p) { if (st.cardKind === "fpedit") return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); if (st.cardKind === "fp" && card.dataset.fp) openFp(card.dataset.fp); },
-    focus(kind, key) { if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); },
-    stats() { return { rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null }; },
+    setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir"].includes(s.kind)) reopen(s); },
+    focus(kind, key) { if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
+    stats() { return { rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
     destroy() { dead = true; if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };
+  if (opts.start && opts.start.kind) setTimeout(() => { try { api.focus(opts.start.kind, opts.start.key); } catch (e) {} }, 60);
+  return api;
 }
-window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, CAMPUS };
+window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, CAMPUS, route };
 })();

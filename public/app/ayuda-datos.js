@@ -19,7 +19,10 @@ window.AYUDA = {
       pasos: [
         "Ábrelo en Inicio → <b>Mapa 3D</b> o en <b>Más</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Toca un edificio y luego <b>Decir qué hay aquí</b>: marca los grupos de áreas que están en él y ponle nombre. Lo que todavía no tiene edificio espera abajo, en amarillo («Por ubicar»).",
-        "Toca un salón para ver sus resguardantes y artículos. En su ficha puedes cambiarlo a otro edificio. Busca un salón, una persona o un marbete arriba y el mapa te lleva.",
+        "Toca un salón para ver sus resguardantes y artículos. Con <b>Editar lugar</b> le pones su edificio, si está en planta alta y una referencia para encontrarlo (por ejemplo «segunda puerta a la izquierda»).",
+        "<b>Cómo llegar</b> dibuja la ruta por los andadores desde la entrada (o desde donde estás) y te da las indicaciones paso a paso. <b>Compartir</b> manda el lugar por WhatsApp con su enlace.",
+        "El botón <b>Lugares</b> abre la lista de todos los edificios y sus áreas, los puntos útiles (baños, bebederos, salidas…) que puedes agregar, la <b>Ruta de revisión</b> con lo que falta revisar en orden y <b>Descargar plano</b>.",
+        "Mueve el mapa con un dedo; con dos dedos acercas y giras. La brújula pone el norte arriba y el botón 2D/3D cambia la vista.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
       ],
@@ -328,7 +331,10 @@ window.AYUDA = {
       pasos: [
         "Ábrelo en el menú, en <b>Inventario → Mapa 3D</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Toca un edificio y luego <b>Decir qué hay aquí</b>: marca los grupos de áreas que están en él y ponle nombre. Lo que todavía no tiene edificio espera abajo, en amarillo («Por ubicar»).",
-        "Toca un salón para ver sus resguardantes y artículos. En su ficha puedes cambiarlo a otro edificio. Busca un salón, una persona o un marbete arriba y el mapa te lleva.",
+        "Toca un salón para ver sus resguardantes y artículos. Con <b>Editar lugar</b> le pones su edificio, si está en planta alta y una referencia para encontrarlo (por ejemplo «segunda puerta a la izquierda»).",
+        "<b>Cómo llegar</b> dibuja la ruta por los andadores desde la entrada (o desde donde estás) y te da las indicaciones paso a paso. <b>Compartir</b> manda el lugar por WhatsApp con su enlace.",
+        "El botón <b>Lugares</b> abre la lista de todos los edificios y sus áreas, los puntos útiles (baños, bebederos, salidas…) que puedes agregar, la <b>Ruta de revisión</b> con lo que falta revisar en orden y <b>Descargar plano</b>.",
+        "Mueve el mapa con un dedo; con dos dedos acercas y giras. La brújula pone el norte arriba y el botón 2D/3D cambia la vista.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
       ],
