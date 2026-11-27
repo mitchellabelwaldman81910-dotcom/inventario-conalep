@@ -1600,7 +1600,7 @@ function scanResult(r) {
     h = `<div class="sc-res r-err">${head("err", "x", "El marbete " + esc(r.code) + " no está en la lista maestra", r.ctx ? "Puedes anotarlo como sobrante para revisarlo después." : "Revisa que sea un marbete de CONALEP.")}<div class="row">${r.ctx ? `<button class="btn warn" type="button" data-act="extra" data-code="${esc(r.code)}">${ic("tag")}Anotar como sobrante</button>` : ""}<button class="btn" type="button" data-act="shint">Ignorar</button></div></div>`;
   } else {
     lockFx(); const m = C.getMark(r.own, r.tok); scanHist(r.tok, m?.e === "si" ? "si" : m?.e === "no" ? "no" : "");
-    h = `<div class="sc-res r-info">${head("info", "user", esc(tcase(r.own)), r.away ? "Registrado en otra área: " + esc(scase(r.away)) : m?.e === "si" ? "Revisado: presente" + (m.at ? " · " + esc(fdt(m.at)) : "") : m?.e === "no" ? "Revisado: no está" : "Todavía sin revisar")}${body(r.tok)}<div class="row">${m?.e !== "si" ? `<button class="btn pri" type="button" data-act="slooksi">${ic("check")}Marcar presente</button>` : ""}<button class="btn" type="button" data-act="sitem" data-key="${esc(r.tok)}">${ic("info")}Ficha, foto o traslado</button></div></div>`;
+    h = `<div class="sc-res r-info">${head("info", "user", esc(tcase(r.own)), r.away ? "Registrado en otra área: " + esc(scase(r.away)) : m?.e === "si" ? "Revisado: presente" + (m.at ? " · " + esc(fdt(m.at)) : "") : m?.e === "no" ? "Revisado: no está" : "Todavía sin revisar")}${body(r.tok)}<div class="row">${m?.e !== "si" ? `<button class="btn pri" type="button" data-act="slooksi">${ic("check")}Marcar presente</button>` : ""}<button class="btn" type="button" data-act="sitem" data-key="${esc(r.tok)}">${ic("info")}Ficha, foto o traslado</button>${window.Mapa ? `<button class="btn" type="button" data-act="smap" data-key="${esc(r.tok)}">${ic("map")}Ver en el mapa</button>` : ""}</div></div>`;
   }
   $("sres").innerHTML = h;
 }
@@ -1667,6 +1667,7 @@ const A = {
   takeit: () => { const b = $("shin"), tok = b.dataset.tok, ctx = b.dataset.ctx; C.move(tok, ctx, ctx); C.markTo(ctx, tok, "si"); FX.hit("stamp"); snack("Trasladado a " + tcase(ctx) + " y marcado ✓", { icon: "swap" }); sheet.redraw(); },
   extra: (el) => { const ctx = !$("scan").hidden ? SC.name : U.cur; C.addExtra(ctx, el.dataset.code); FX.hit("ok"); if (!$("scan").hidden && !$("sheet").open) { $("sres").innerHTML = `<div class="sc-res r-ok"><div class="rhead"><span class="rico">${ic("tag", "draw")}</span><span class="t"><b>Anotado como sobrante</b><small>Marbete ${esc(el.dataset.code)}</small></span></div></div>`; } else { sheet.close(); snack("Sobrante anotado: " + el.dataset.code, { icon: "tag" }); } },
   // escáner
+  smap: (el) => { const tok = el.dataset.key; closeScan(); setTimeout(() => mpOpen("item", tok, false), 120); },
   sundo: () => { const r = SC.r; if (!r) return; undoMark(r.ctx, r.tok, r.prev); SC.n = Math.max(0, SC.n - 1); SC.hist = SC.hist.filter((h) => h.tok !== r.tok); $("sres").innerHTML = ""; scanHint(); scanProg(); SC.last = { k: "", at: 0 }; },
   sunmark: () => { const r = SC.r; if (!r) return; const prev = C.getMark(r.ctx, r.tok); C.markTo(r.ctx, r.tok, null); FX.hit("undo"); scanHint(); scanProg(); snack("Marca quitada · " + mbOf(r.tok), { action: "Deshacer", onAction: () => undoMark(r.ctx, r.tok, prev) }); },
   sno: () => { const r = SC.r; if (!r) return; C.markTo(r.ctx, r.tok, "no"); if (r.k === "marked") SC.n = Math.max(0, SC.n - 1); FX.hit("stamp"); scanHist(r.tok, "no"); scanProg(); $("sres").innerHTML = `<div class="sc-res r-err"><div class="rhead"><span class="rico">${ic("x", "draw")}</span><span class="t"><b>Marcado: no está</b><small>${esc(mbOf(r.tok))} · ${esc(descOf(r.tok))}</small></span></div></div>`; },
@@ -2689,6 +2690,21 @@ const vrNum = (n) => Math.round(n).toLocaleString("es-MX");
 function vaReflex(text, t) {
   const say = (x) => vaChatSay(x), n = t ? t.split(" ").length : 0;
   if (!t || n > 14) return false;
+  // lugares del plantel: «¿dónde está la biblioteca?», «cómo llego al laboratorio…», «llévame a los baños»
+  const plq = t.match(/^(?:oye |lumen )?(?:donde (?:esta|estan|queda|quedan|se encuentra|se encuentran|encuentro)|como (?:llego|le hago para llegar|voy|me voy)(?: a| al| hasta)?|llevame(?: a| al| hasta)|guiame(?: a| al| hasta)|ubicame|ubica|en que edificio (?:esta|queda))\s+(.+?)$/);
+  if (plq && window.Mapa && !/\b(marbete|numero)\b/.test(plq[1]) && !/\d{5,}/.test(plq[1]) && !(/^(llevame|guiame)/.test(t) && VR_SEC.some(([re]) => re.test(plq[1])))) {
+    const hit = mpFind(plq[1]);
+    if (hit) {
+      const w = mpWhere(hit.kind, hit.key) || {}, nm = hit.kind === "room" ? hit.name : hit.name;
+      const go = /^(como|llevame|guiame)/.test(t.replace(/^(oye|lumen) /, ""));
+      if (w.none) say(nm + " todavía no está ubicado en el mapa. Te lo muestro para que alguien le asigne su edificio.");
+      else if (hit.kind === "room") say(nm + " está en " + (w.bld || "el plantel") + (w.alta ? ", planta alta" : "") + "." + (w.ref ? " " + w.ref + "." : "") + " Te abro la ruta.");
+      else if (hit.kind === "poi") say("Te abro la ruta a " + nm + "." + (w.ref ? " " + w.ref + "." : ""));
+      else say("Te abro la ruta a " + (w.bld || nm) + ".");
+      setTimeout(() => mpOpen(hit.kind, hit.key, go || !w.none), 350);
+      return true;
+    }
+  }
   // navegación
   const nav = t.match(/^(por favor )?(abre|abrir|abreme|ve a|ir a|vamos a|llevame a|llevame|muestrame|ensename|quiero ver|ponme|pon)( la| el| las| los)?( pantalla| seccion| pestana| apartado)?( de| del)? (.+)$/);
   if (nav && !/\d{3}/.test(nav[6])) {
@@ -3395,6 +3411,40 @@ function mpSave(p) {
   try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(p)); } catch (e) {}
   clearTimeout(mpSaveT); mpSaveT = setTimeout(() => { C.api("db", { op: "set", path: "mapa/plano", data: p }).catch(() => snack("No se pudo guardar el plano en el servidor. Revisa tu internet y vuelve a intentarlo.", { bad: true })); }, 400);
 }
+/* ¿dónde está un lugar? (lo usan Lumen y el escáner) */
+const mpNz = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+const MP_STOP = new Set(["el", "la", "los", "las", "de", "del", "al", "a", "en", "un", "una", "que", "por", "favor", "esta", "queda", "y"]);
+function mpFind(q) {
+  if (!window.Mapa) return null;
+  const plan = mpPlan() || {}, words = mpNz(q).split(" ").filter((w) => w && !MP_STOP.has(w)); if (!words.length) return null;
+  const cands = [], seen = new Set();
+  for (const tok of Object.keys(C.S.inv.i)) { const k = C.areaKey(tok); if (seen.has(k)) continue; seen.add(k); cands.push({ kind: "room", key: k, name: scase(k) }); }
+  for (const f of Mapa.CAMPUS.edificios) cands.push({ kind: "fp", key: f.id, name: (plan.names && plan.names[f.id]) || f.n });
+  for (const [fid, zs] of Object.entries(plan.asg || {})) for (const z of zs || []) cands.push({ kind: "fp", key: fid, name: Mapa.zonaNombre(z) });
+  for (const p of plan.poi || []) { const ty = Mapa.POI[p.t] || Mapa.POI.otro; cands.push({ kind: "poi", key: p.id, name: p.n || ty.n, extra: ty.n }); }
+  let best = null;
+  for (const c of cands) {
+    const cw = mpNz(c.name + " " + (c.extra || "")).split(" "); let hit = 0;
+    for (const w of words) if (cw.some((x) => x === w || (w.length >= 4 && (x.startsWith(w) || w.startsWith(x) && x.length >= 4)))) hit++;
+    if (hit < Math.max(1, Math.ceil(words.length * 0.75))) continue;
+    const sc = hit * 10 - cw.length * 0.3 + (mpNz(c.name) === words.join(" ") ? 20 : 0) + (c.kind === "poi" ? 2 : 0);
+    if (!best || sc > best.sc) best = Object.assign({ sc }, c);
+  }
+  return best;
+}
+function mpWhere(kind, key) {
+  const plan = mpPlan() || {}, nm = (id) => (plan.names && plan.names[id]) || (Mapa.CAMPUS.edificios.find((f) => f.id === id) || {}).n || "";
+  if (kind === "fp") return { bld: nm(key) };
+  if (kind === "poi") { const p = (plan.poi || []).find((x) => x.id === key); return p ? { ref: p.nota || "" } : null; }
+  let fid = plan.room && plan.room[key]; if (!fid) { const z = Mapa.zonaDe(key); for (const [id, zs] of Object.entries(plan.asg || {})) if ((zs || []).includes(z)) fid = id; }
+  const inf = (plan.info && plan.info[key]) || {};
+  return fid ? { bld: nm(fid), alta: inf.p === 1, ref: inf.ref || "" } : { none: true };
+}
+function mpOpen(kind, key, goRoute) {
+  MP.pending = { kind, key, go: !!goRoute };
+  if (U.view === "mapa" && MP.ctl) { const p = MP.pending; MP.pending = null; if (p.go) MP.ctl.navigate(p.kind, p.key) || MP.ctl.focus(p.kind, p.key); else MP.ctl.focus(p.kind, p.key); }
+  else goView("mapa");
+}
 VIEWS.mapa = {
   root: false,
   head: () => ({ t: "Mapa 3D", s: "La escuela, sus salones y su gente", back: true }),
@@ -3403,11 +3453,11 @@ VIEWS.mapa = {
     if (!window.Mapa) { pg.innerHTML = `<div class="empty">No se pudo cargar el mapa. Cierra y abre la app con internet.</div>`; return; }
     try {
       MP.ctl = Mapa.mount(pg, cbData(), {
-        no: [2], motion: FX.motion, nf: fmtN, plan: mpPlan(), onPlan: mpSave, link: (kind, key) => location.origin + "/#/mapa?" + new URLSearchParams({ k: kind, v: key }).toString(),
+        start: MP.pending, no: [2], motion: FX.motion, nf: fmtN, plan: mpPlan(), onPlan: mpSave, link: (kind, key) => location.origin + "/#/mapa?" + new URLSearchParams({ k: kind, v: key }).toString(),
         fotoGet: async (bid, id) => URL.createObjectURL(await (await C.api("mapa-foto-get", { bid, id })).blob()),
         fotoPut: async (bid, data) => { const id = mpFid(); await C.api("mapa-foto-put", { bid, id, data }); return id; },
         onOpen: (kind, key) => { if (kind === "per") go("per", key); else if (kind === "area") go("room", key); else if (kind === "item") openItem(key, ""); },
-      }); MP.sig = cbSig();
+      }); MP.sig = cbSig(); MP.pending = null;
       C.api("db", { op: "get", path: "mapa/plano" }).then((r) => { if (r && r.exists && r.data && MP.ctl) { try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(r.data)); } catch (e) {} MP.ctl.setPlan(r.data); } }).catch(() => {});
     } catch (e) { console.error(e); pg.innerHTML = `<div class="empty">No se pudo armar el mapa.</div>`; }
   },
@@ -3421,5 +3471,5 @@ Object.assign(A, {
   mapa: () => goView("mapa"),
 });
 
-window.__app = { CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };
+window.__app = { vaReflex, mpFind, mpWhere, CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };
 })();

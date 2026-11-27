@@ -154,14 +154,16 @@ function route(from, to) {
   let len = 0; for (let i = 1; i < clean.length; i++) len += dist(clean[i - 1], clean[i]);
   return { pts: clean, names, m: len / UPM, end };
 }
+/* pasos con el punto de la ruta donde aplica cada uno (para la voz y la navegación) */
 function indicaciones(r, destName, target, extra) {
-  const P = r.pts, st = [];
+  const P = r.pts, out = [], st = { push: (t) => out.push({ t, at: cur }) }; let cur = 0;
   const first = r.names[1] || destName.toLowerCase();
   st.push(r.names[0] === "donde estás" ? "Desde donde estás, camina hacia " + first + "." : "Entra por la entrada principal (sobre la avenida) y camina hacia " + first + ".");
   let said = first;
   for (let i = 1; i < P.length - 1; i++) {
     const a = [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]], b = [P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]];
     const ang = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]) * 180 / Math.PI, nm = r.names[i];
+    cur = i;
     if (Math.abs(ang) < 30) { const nx = r.names[i + 1]; if (i === P.length - 2 || !nx || nx === said || nx === nm) continue; st.push(`Sigue derecho hacia ${nx}.`); said = nx; continue; }
     st.push(`En ${nm}, ${Math.abs(ang) > 140 ? "da la vuelta" : "gira a la " + (ang > 0 ? "derecha" : "izquierda")}.`); said = nm;
   }
@@ -169,9 +171,9 @@ function indicaciones(r, destName, target, extra) {
   const n = P.length, last = [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]], c = target;
   const tv = [c[0] - P[n - 1][0], c[1] - P[n - 1][1]], cr = last[0] * tv[1] - last[1] * tv[0], dt = last[0] * tv[0] + last[1] * tv[1];
   const lado = Math.hypot(tv[0], tv[1]) < 6 || Math.abs(Math.atan2(cr, dt)) < 0.6 ? "enfrente de ti" : cr > 0 ? "a tu derecha" : "a tu izquierda";
-  st.push(`${destName} queda ${lado}.`);
+  cur = n - 1; st.push(`${destName} queda ${lado}.`);
   if (extra) for (const x of extra) if (x) st.push(x);
-  return st;
+  out.lado = lado; return out;
 }
 
 /* ---------- estilos ---------- */
@@ -272,6 +274,22 @@ const CSS = `
 .mpx-view button{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:10px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.14);font-size:20px}
 .mpx-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);padding:9px 14px;border-radius:12px;background:#f4fffa;color:#07231b;font-size:13.5px;font-weight:600;box-shadow:0 8px 26px rgba(0,0,0,.4);z-index:6;max-width:86%;text-align:center}
 .mpx-toast[hidden]{display:none}
+.mpx-nav{margin:4px 14px 6px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#1d4fa8,#2a6fdb);color:#fff;display:flex;gap:12px;align-items:center}
+.mpx-nav i{flex:none;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-style:normal;font-size:24px;font-weight:800}
+.mpx-nav b{display:block;font-size:16px;line-height:1.3}.mpx-nav small{display:block;font-size:12.5px;opacity:.85;margin-top:2px}
+.mpx-ar{position:absolute;inset:0;z-index:4;background:#000;overflow:hidden}
+.mpx-ar[hidden]{display:none}
+.mpx-ar video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mpx-ar .stage{position:absolute;left:50%;top:52%;width:220px;height:220px;margin:-110px 0 0 -110px;perspective:520px;pointer-events:none}
+.mpx-ar .arr{width:100%;height:100%;transform-style:preserve-3d;transition:transform .18s linear;filter:drop-shadow(0 18px 18px rgba(0,0,0,.45))}
+.mpx-ar .arr svg{width:100%;height:100%}
+.mpx-ar .hud{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));padding:12px 14px;border-radius:16px;background:rgba(9,30,70,.78);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff}
+.mpx-ar .hud b{display:block;font-size:17px;line-height:1.3}.mpx-ar .hud small{display:block;font-size:13px;opacity:.85;margin-top:3px}
+.mpx-ar .dst{position:absolute;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-size:44px;font-weight:800;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.6);letter-spacing:-.02em}
+.mpx-ar .bar{position:absolute;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:8px}
+.mpx-ar .bar button{flex:1;min-height:52px;border-radius:14px;font-weight:700;font-size:15px;background:rgba(255,255,255,.92);color:#0b2350}
+.mpx-ar .bar button.sec{background:rgba(9,30,70,.8);color:#fff}
+.mpx-ar .warn{position:absolute;left:12px;right:12px;top:calc(120px + env(safe-area-inset-top,0px));text-align:center;font-size:15px;line-height:1.4;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.8)}
 @media (min-width:760px){.mpx-card{left:auto;right:64px;top:10px;bottom:auto;max-height:calc(100% - 20px);width:400px}.mpx-card.tall{max-height:calc(100% - 20px)}.mpx-top{right:auto;width:min(520px,calc(100% - 560px));min-width:300px}}
 @media (max-width:759px){.mpx-dock .mpx-leg{display:none}}
 @media (prefers-reduced-motion:reduce){.mpx-compass svg{transition:none}}
@@ -314,16 +332,17 @@ function mount(el, data, opts) {
     <div class="mpx-dock"><button type="button" data-a="dir">${IC.list}Lugares</button><div class="mpx-leg"></div></div>
     <div class="mpx-card" hidden></div>
     <div class="mpx-toast" role="status" hidden></div>
+    <div class="mpx-ar" hidden><video playsinline muted autoplay></video><div class="stage"><div class="arr"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="mpxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb2ff"/><stop offset="1" stop-color="#1f5fd6"/></linearGradient></defs><path d="M50 4 88 62H64v34H36V62H12Z" fill="url(#mpxg)" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg></div></div><div class="hud"><b></b><small></small></div><div class="warn" hidden></div><div class="dst"></div><div class="bar"><button type="button" class="sec" data-a="armap">Ver mapa</button><button type="button" data-a="navend">Terminar</button></div></div>
     <div class="mpx-view" hidden><img alt="Foto"><button type="button" data-a="vclose" aria-label="Cerrar foto">✕</button></div>
     <input type="file" accept="image/*" capture="environment" hidden>`;
   el.appendChild(root);
   const cv = root.querySelector("canvas"), ctx = cv.getContext("2d"), $q = (s) => root.querySelector(s);
-  const inp = $q(".mpx-find input"), res = $q(".mpx-res"), card = $q(".mpx-card"), tip = $q(".mpx-tip"), leg = $q(".mpx-leg"), clr = $q('[data-a="clr"]'), hint = $q(".mpx-hint"), chip = $q(".mpx-chip"), viewer = $q(".mpx-view"), fileIn = $q('input[type="file"]'), toastEl = $q(".mpx-toast"), compass = $q(".mpx-compass svg"), dimBtn = $q('[data-a="dim"]'), floorsSeg = $q("[data-floors]");
+  const inp = $q(".mpx-find input"), res = $q(".mpx-res"), card = $q(".mpx-card"), tip = $q(".mpx-tip"), leg = $q(".mpx-leg"), clr = $q('[data-a="clr"]'), hint = $q(".mpx-hint"), chip = $q(".mpx-chip"), viewer = $q(".mpx-view"), fileIn = $q('input[type="file"]'), toastEl = $q(".mpx-toast"), arEl = $q(".mpx-ar"), compass = $q(".mpx-compass svg"), dimBtn = $q('[data-a="dim"]'), floorsSeg = $q("[data-floors]");
 
   const S = { w: 0, h: 0, dpr: 1 };
   const PITCH3 = 0.9, PITCH2 = 1.42;
   const cam = { yaw: 0, pitch: PITCH3, scale: 1, tx: 0, ty: 0, anim: null };
-  const st = { mode: "rev", floor: "all", sel: null, selB: null, selP: null, hl: new Set(), hlPer: null, dirty: true, t0: performance.now(), hover: null, cal: null, me: null, watch: null, head: null, follow: false, cardKind: "", route: null, tour: null, addPoi: null, stack: [] };
+  const st = { mode: "rev", floor: "all", sel: null, selB: null, selP: null, hl: new Set(), hlPer: null, dirty: true, t0: performance.now(), hover: null, cal: null, me: null, watch: null, head: null, follow: false, cardKind: "", route: null, tour: null, addPoi: null, stack: [], dest: null, steps: null, nav: null, prev: null, ar: null, voice: true };
   let M = null, polys = [], raf = 0, dead = false, D0 = data;
   let plan = normPlan(opts.plan);
   let fit = geoFit(plan.geo.pts);
@@ -607,6 +626,7 @@ function mount(el, data, opts) {
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(g[0], g[1], 9 + k * 1.5, 0, TAU); ctx.fill();
       ctx.fillStyle = "#2a6fdb"; ctx.beginPath(); ctx.arc(g[0], g[1], 6.5, 0, TAU); ctx.fill();
     }
+    if (st.prev && st.prev.pos) { const g = proj(st.prev.pos[0], st.prev.pos[1], 0, K); ctx.fillStyle = "rgba(42,111,219,.25)"; ctx.beginPath(); ctx.ellipse(g[0], g[1], 18, 18 * K.sp, 0, 0, TAU); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(g[0], g[1], 10, 0, TAU); ctx.fill(); ctx.fillStyle = "#2a6fdb"; ctx.beginPath(); ctx.arc(g[0], g[1], 7, 0, TAU); ctx.fill(); }
     compass.style.transform = `rotate(${(-cam.yaw * 180) / Math.PI}deg)`;
   }
   const rot = (v, a) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
@@ -614,10 +634,12 @@ function mount(el, data, opts) {
   function headVec() { return rot(northVec(), (st.head * Math.PI) / 180); }
   const need = () => { st.dirty = true; loop(); };
   function loop() { if (!raf && !dead) raf = requestAnimationFrame(frame); }
-  const live = () => cam.anim || st.hl.size || st.me || (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt) || ((st.route || st.tour) && motion);
+  const live = () => st.prev || st.nav || st.ar || cam.anim || st.hl.size || st.me || (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt) || ((st.route || st.tour) && motion);
   function frame(now) {
     raf = 0; if (dead) return;
     if (cam.anim) stepAnim(now);
+    if (st.prev) stepPreview(now); else if (st.nav) navFollow();
+    if (st.ar) arUpdate();
     if (st.dirty || live()) { st.dirty = false; draw(now); }
     if (live()) raf = requestAnimationFrame(frame);
   }
@@ -757,14 +779,129 @@ function mount(el, data, opts) {
     else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return; target = { pt: [p.x, p.y] }; name = p.n || (POI[p.t] || POI.otro).n; center = [p.x, p.y]; if (p.nota) extra.push(p.nota); }
     else return;
     const from = st.me && fit ? [st.me.x, st.me.y] : null;
-    const r = route(from, target); r.fp = fpid; st.route = r; st.tour = null;
-    const steps = indicaciones(r, name.charAt(0).toUpperCase() + name.slice(1), center, extra);
+    const Name = name.charAt(0).toUpperCase() + name.slice(1);
+    const r = route(from, target); r.fp = fpid; r.fromMe = !!from; st.route = r; st.tour = null;
+    st.dest = { kind, key, target, name: Name, center, extra, fpid };
+    const steps = (st.steps = indicaciones(r, Name, center, extra));
     const mins = Math.max(1, Math.round(r.m / 1.2 / 60));
     show("go", head("Cómo llegar a " + name, `${from ? "Desde donde estás" : "Desde la entrada principal"} · unos ${nf(Math.round(r.m / 5) * 5 || 5)} m · ${mins} min caminando`, true) + `
-      <div class="mpx-bd"><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>${!from ? `<p style="font-size:13px;color:rgba(200,235,222,.7)">Con tu ubicación activada (botón de GPS) la ruta sale desde donde estás.</p>` : ""}</div>
-      <div class="mpx-act"><button type="button" class="sec" data-a="back">Listo</button></div>`, { push: true, state: { kind, key } });
+      <div class="mpx-bd"><ol>${steps.map((s) => `<li>${esc(s.t)}</li>`).join("")}</ol>${!from ? `<p style="font-size:13px;color:rgba(200,235,222,.7)">Con «Guiarme» el celular te va diciendo por dónde ir mientras caminas.</p>` : ""}</div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="navgo">${IC.walk}Guiarme</button>${motion ? `<button type="button" class="sec" data-a="preview">▶ Ver recorrido</button>` : ""}<button type="button" class="sec" data-a="back">Listo</button></div>`, { push: true, state: { kind, key } });
     const bd = bboxPts(r.pts.concat([center])); fitView(true, { x0: bd.x0 - 20, y0: bd.y0 - 20, x1: bd.x1 + 20, y1: bd.y1 + 20 }, true); need();
   }
+  /* ---------- voz ---------- */
+  function speak(t) {
+    if (!st.voice || !t) return;
+    try {
+      if (opts.say) { opts.say(t); return; }
+      if (!window.speechSynthesis) return;
+      const u = new SpeechSynthesisUtterance(t), vs = speechSynthesis.getVoices();
+      const v = vs.find((x) => /^es[-_]MX/i.test(x.lang)) || vs.find((x) => /^es[-_](US|419)/i.test(x.lang)) || vs.find((x) => /^es/i.test(x.lang));
+      u.lang = (v && v.lang) || "es-MX"; if (v) u.voice = v; u.rate = 1.03; speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
+
+  /* ---------- recorrido en 3D: la cámara vuela por la ruta ---------- */
+  function centerOn(x, y, z, scale) {
+    const K = cs(), dx = x - ccx, dy = y - ccy, xr = dx * K.c - dy * K.s, yr = dx * K.s + dy * K.c, P = viewPad();
+    cam.scale = scale; cam.tx = -xr * scale + (P.l - P.r) / 2; cam.ty = -(yr * K.sp - (z || 0) * K.cp) * scale + (P.t - P.b) / 2 + S.h * 0.08;
+  }
+  const angTo = (a, b) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
+  const yawFor = (v) => Math.atan2(-v[0], -v[1]); // la dirección v queda hacia arriba de la pantalla
+  function along(P, dd) { let acc = 0; for (let i = 1; i < P.length; i++) { const L = dist(P[i - 1], P[i]); if (acc + L >= dd) { const u = L ? (dd - acc) / L : 0; return { p: [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u], seg: i - 1, v: [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]] }; } acc += L; } const n = P.length; return { p: P[n - 1], seg: n - 2, v: [P[n - 1][0] - P[n - 2][0], P[n - 1][1] - P[n - 2][1]] }; }
+  function preview() {
+    if (!st.route || !motion) return; const P = st.route.pts; let L = 0; for (let i = 1; i < P.length; i++) L += dist(P[i - 1], P[i]);
+    st.prev = { t0: performance.now() + 400, dur: clamp((L / UPM / 14) * 1000, 6000, 16000), L, said: -1, pos: P[0] }; cam.anim = null; st.follow = false;
+    fly({ pitch: 1.02, yaw: yawFor([P[1][0] - P[0][0], P[1][1] - P[0][1]]), scale: 3.2 }, 400); speak(st.steps && st.steps[0] ? st.steps[0].t : ""); st.prev.said = 0;
+    const btn = card.querySelector('[data-a="preview"]'); if (btn) btn.textContent = "■ Detener";
+  }
+  function stopPreview(done) {
+    if (!st.prev) return; st.prev = null; const btn = card.querySelector('[data-a="preview"]'); if (btn) btn.textContent = "▶ Ver recorrido";
+    if (done && st.steps) { const last = st.steps.filter((s) => s.at === st.route.pts.length - 1).map((s) => s.t).join(" "); speak(last); buzz([40, 60, 40]); }
+    if (st.route) { const bd = bboxPts(st.route.pts.concat(st.dest ? [st.dest.center] : [])); fly(Object.assign(fitTo({ x0: bd.x0 - 20, y0: bd.y0 - 20, x1: bd.x1 + 20, y1: bd.y1 + 20 }, cam.yaw, PITCH3)), 700); }
+  }
+  function stepPreview(now) {
+    const pv = st.prev; if (!pv || cam.anim) return; const u = clamp((now - pv.t0) / pv.dur, 0, 1), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    const a = along(st.route.pts, e * pv.L); pv.pos = a.p;
+    cam.yaw += angTo(cam.yaw, yawFor(a.v)) * 0.07; cam.pitch += (1.02 - cam.pitch) * 0.1; centerOn(a.p[0], a.p[1], 0, cam.scale + (3.2 - cam.scale) * 0.1);
+    const near = a.seg + 1; if (st.steps) for (const s of st.steps) if (s.at > pv.said && s.at <= near && s.at < st.route.pts.length - 1 && dist(a.p, st.route.pts[s.at]) < 10 * UPM) { pv.said = s.at; speak(s.t); buzz(25); }
+    if (u >= 1) stopPreview(true);
+  }
+
+  /* ---------- navegación paso a paso con GPS ---------- */
+  function navStart() {
+    if (!st.dest) return; stopPreview();
+    if (!geoOk()) { toast("Este navegador no da la ubicación"); return; }
+    if (!fit) { gpsCard("Para guiarte mientras caminas, primero enséñale al mapa dónde está la escuela (solo una vez, para todos)."); return; }
+    startCompass(); st.follow = false; st.nav = { k: 1, said: -1, arrived: false }; startTrack();
+    if (st.me) navRoute(true); else navCard("Buscando tu ubicación…");
+  }
+  function navRoute(first) {
+    const d = st.dest, r = route([st.me.x, st.me.y], d.target); r.fp = d.fpid; r.fromMe = true; st.route = r;
+    st.steps = indicaciones(r, d.name, d.center, d.extra); st.nav.k = 1; st.nav.said = 0; st.nav.off = 0;
+    speak((first ? "" : "Recalculando. ") + st.steps[0].t); navCard();
+  }
+  function navTick() {
+    const N = st.nav; if (!N || !st.me || N.arrived) return;
+    if (!st.route || !st.route.fromMe) return navRoute(true);
+    const me = [st.me.x, st.me.y], P = st.route.pts, end = P[P.length - 1];
+    if (dist(me, end) < 8 * UPM) return navArrive();
+    let best = Infinity, seg = 0;
+    for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, u = L2 ? clamp(((me[0] - a[0]) * (b[0] - a[0]) + (me[1] - a[1]) * (b[1] - a[1])) / L2, 0, 1) : 0, d = dist(me, [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); if (d < best) { best = d; seg = i - 1; } }
+    N.k = Math.max(N.k, seg + 1);
+    if (best > Math.max(18, (st.me.acc || 10) * 1.3) * UPM) { N.off = (N.off || 0) + 1; if (N.off >= 3) return navRoute(false); } else N.off = 0;
+    for (const s of st.steps) if (s.at > N.said && s.at < P.length - 1 && s.at <= N.k && dist(me, P[s.at]) < 12 * UPM) { N.said = s.at; speak(s.t); buzz(60); }
+    navCard();
+  }
+  function navArrive() {
+    const N = st.nav; N.arrived = true; const d = st.dest, last = st.steps.filter((s) => s.at === st.route.pts.length - 1).map((s) => s.t);
+    speak("Llegaste. " + last.join(" ")); buzz([80, 60, 80, 60, 160]);
+    show("navok", head("Llegaste", esc(d.name)) + `<div class="mpx-bd">${last.map((t) => `<p>${esc(t)}</p>`).join("")}</div><div class="mpx-act"><button type="button" data-a="navend">Terminar</button></div>`, { keep: true });
+    if (st.ar) arClose();
+  }
+  function navNext() {
+    const N = st.nav, P = st.route ? st.route.pts : null; if (!N || !P || !st.steps) return null;
+    const nx = st.steps.find((s) => s.at >= N.k && s.at > N.said) || st.steps[st.steps.length - 1], me = st.me ? [st.me.x, st.me.y] : P[0];
+    const to = P[Math.min(nx.at, P.length - 1)], dNext = dist(me, to) / UPM; let rem = dist(me, P[Math.min(N.k, P.length - 1)]); for (let i = N.k + 1; i < P.length; i++) rem += dist(P[i - 1], P[i]);
+    const icon = /derecha/.test(nx.t) ? "↱" : /izquierda/.test(nx.t) ? "↰" : /vuelta/.test(nx.t) ? "↶" : nx.at >= P.length - 1 ? "◎" : "↑";
+    return { s: nx, to, dNext, rem: rem / UPM, icon };
+  }
+  function navCard(msg) {
+    if (st.cardKind && !["nav", "go"].includes(st.cardKind)) return;
+    const x = navNext();
+    show("nav", head("Guiándote a " + (st.dest ? st.dest.name : ""), x ? `Faltan unos ${nf(Math.max(5, Math.round(x.rem / 5) * 5))} m · ${Math.max(1, Math.round(x.rem / 1.2 / 60))} min` : esc(msg || "")) +
+      (x ? `<div class="mpx-nav"><i>${x.icon}</i><div><b>${esc(x.s.t)}</b><small>${x.s.at >= st.route.pts.length - 1 ? "" : "en " + nf(Math.max(1, Math.round(x.dNext))) + " m"}</small></div></div>` : `<div class="mpx-bd"><p>${esc(msg || "")}</p></div>`) +
+      `<div class="mpx-act"><button type="button" class="blue" data-a="ar">📷 Cámara</button><button type="button" class="sec" data-a="voice">${st.voice ? "🔊 Voz" : "🔇 Sin voz"}</button><button type="button" class="sec" data-a="navend">Terminar</button></div>`, { keep: true });
+  }
+  function navEnd() { st.nav = null; if (st.ar) arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} st.route = null; closeCard(); fly({ pitch: PITCH3 }, 400); }
+  function navFollow() {
+    if (!st.nav || !st.me || st.prev || cam.anim || drag || pinch) return;
+    const P = st.route && st.route.pts, k = st.nav.k; if (!P || !P[k]) return;
+    const v = [P[k][0] - st.me.x, P[k][1] - st.me.y]; if (Math.hypot(v[0], v[1]) > 1) cam.yaw += angTo(cam.yaw, yawFor(v)) * 0.08;
+    cam.pitch += (1.05 - cam.pitch) * 0.08; centerOn(st.me.x, st.me.y, 0, cam.scale + (3 - cam.scale) * 0.08);
+  }
+
+  /* ---------- cámara con flecha (realidad aumentada) ---------- */
+  async function arOpen() {
+    if (!st.nav) navStart(); if (!st.nav) return;
+    const v = arEl.querySelector("video");
+    try { st.ar = { stream: await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }) }; v.srcObject = st.ar.stream; await v.play().catch(() => {}); }
+    catch (e) { st.ar = null; toast("No se pudo abrir la cámara. Revisa el permiso."); return; }
+    arEl.hidden = false; loop();
+  }
+  function arClose() { if (st.ar && st.ar.stream) st.ar.stream.getTracks().forEach((t) => t.stop()); st.ar = null; arEl.hidden = true; }
+  function arUpdate() {
+    if (!st.ar) return; const x = navNext(), hud = arEl.querySelector(".hud"), warn = arEl.querySelector(".warn"), dst = arEl.querySelector(".dst"), arr = arEl.querySelector(".arr");
+    if (!st.me || !x) { warn.hidden = false; warn.textContent = "Buscando tu ubicación…"; return; }
+    hud.querySelector("b").textContent = x.s.t; hud.querySelector("small").textContent = `Faltan unos ${nf(Math.max(5, Math.round(x.rem / 5) * 5))} m para ${st.dest ? st.dest.name : "llegar"}`;
+    dst.textContent = x.s.at >= st.route.pts.length - 1 ? nf(Math.max(1, Math.round(x.rem))) + " m" : nf(Math.max(1, Math.round(x.dNext))) + " m";
+    if (st.head == null) { warn.hidden = false; warn.textContent = "Mueve el celular haciendo un 8 en el aire para activar la brújula."; arr.style.transform = "rotateX(58deg)"; return; }
+    warn.hidden = true; const hv = headVec(), tv = [x.to[0] - st.me.x, x.to[1] - st.me.y];
+    const a = (Math.atan2(hv[0] * tv[1] - hv[1] * tv[0], hv[0] * tv[0] + hv[1] * tv[1]) * 180) / Math.PI;
+    arr.style.transform = `rotateX(58deg) rotateZ(${a.toFixed(1)}deg)`;
+  }
+
   /* ruta de revisión: edificios con artículos sin revisar, en el orden más corto desde la entrada */
   function openTour(opt) {
     const pend = M.fps.filter((b) => b.rooms.some((r) => r.n - r.si - r.no > 0));
@@ -890,11 +1027,11 @@ function mount(el, data, opts) {
     if (!geoOk() || st.watch != null || !fit) return;
     st.watch = navigator.geolocation.watchPosition((p) => {
       const w = geoTo(fit, p.coords.latitude, p.coords.longitude); st.me = { x: w[0], y: w[1], acc: p.coords.accuracy || 30 }; nearest();
-      if (st.follow && !cam.anim) lookAt(st.me.x, st.me.y, 0, Math.max(cam.scale, 2.4)); need();
-    }, (e) => { stopTrack(); gpsCard(geoErr(e)); }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+      if (st.nav) navTick(); else if (st.follow && !cam.anim) lookAt(st.me.x, st.me.y, 0, Math.max(cam.scale, 2.4)); need();
+    }, (e) => { if (e && e.code === 1) { stopTrack(); gpsCard(geoErr(e)); } else if (!st.me) toast("Buscando señal de GPS…"); /* fallas pasajeras: se sigue escuchando */ }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     $q('[data-a="gps"]').setAttribute("aria-pressed", "true");
   }
-  function stopTrack() { if (st.watch != null && geoOk()) navigator.geolocation.clearWatch(st.watch); st.watch = null; st.me = null; st.follow = false; stopCompass(); chip.hidden = true; $q('[data-a="gps"]').setAttribute("aria-pressed", "false"); need(); }
+  function stopTrack() { if (st.nav) { st.nav = null; if (st.ar) arClose(); } if (st.watch != null && geoOk()) navigator.geolocation.clearWatch(st.watch); st.watch = null; st.me = null; st.follow = false; stopCompass(); chip.hidden = true; $q('[data-a="gps"]').setAttribute("aria-pressed", "false"); need(); }
   function nearest() {
     if (!st.me) return; let best = null;
     for (const f of CAMPUS.edificios) { const dx = Math.max(f.r.x0 - st.me.x, 0, st.me.x - f.r.x1), dy = Math.max(f.r.y0 - st.me.y, 0, st.me.y - f.r.y1), d = Math.hypot(dx, dy) / UPM; if (!best || d < best.d) best = { f, d }; }
@@ -928,7 +1065,7 @@ function mount(el, data, opts) {
   const ptr = new Map(); let drag = null, tap = null, pinch = null;
   function pos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   cv.addEventListener("pointerdown", (e) => {
-    try { cv.setPointerCapture(e.pointerId); } catch (x) {} ptr.set(e.pointerId, pos(e)); cam.anim = null; res.hidden = true;
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {} ptr.set(e.pointerId, pos(e)); cam.anim = null; res.hidden = true; if (st.prev) stopPreview();
     if (ptr.size === 1) { const [x, y] = pos(e); tap = { x, y, t: performance.now(), moved: false }; drag = { x, y, rot: e.button === 2 || e.shiftKey || e.ctrlKey }; }
     else if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.scale, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, tx: cam.tx, ty: cam.ty, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), yaw: cam.yaw }; drag = null; if (tap) tap.moved = true; }
   });
@@ -1009,11 +1146,19 @@ function mount(el, data, opts) {
     if (b.dataset.poi && !a) { const p = plan.poi.find((x) => x.id === b.dataset.poi); if (p) openPoi(p, { push: true }); return; }
     if (b.dataset.stage) { const s = M.stage.find((x) => x.z === b.dataset.stage); if (s) openStage(s); return; }
     if (b.dataset.ph) { const k = b.dataset.bid + "/" + b.dataset.ph; try { viewer.querySelector("img").src = await (thumbs.get(k) || opts.fotoGet(b.dataset.bid, b.dataset.ph)); viewer.hidden = false; } catch (x) {} return; }
+    if ((a === "close" || a === "back") && st.prev) stopPreview();
+    if (a === "close" && st.nav) { navEnd(); return; }
     if (a === "close") { st.hl = new Set(); st.hlPer = null; st.route = null; st.tour = null; if (st.cal) st.cal = null; closeCard(); }
     else if (a === "back") { if (st.cardKind === "go") st.route = null; if (st.cardKind === "tour") st.tour = null; if (st.cardKind === "poiform") st.addPoi = null; back(); }
     else if (a === "area") { if (opts.onOpen && card.dataset.key != null) opts.onOpen("area", card.dataset.key); }
     else if (a === "per") { if (opts.onOpen && card.dataset.per) opts.onOpen("per", card.dataset.per); }
     else if (a === "go") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "room") goTo("room", s.key); else if (s.kind === "fp") goTo("fp", s.id); else if (s.kind === "poi") goTo("poi", s.id); }
+    else if (a === "navgo") navStart();
+    else if (a === "preview") { if (st.prev) stopPreview(); else preview(); }
+    else if (a === "navend") navEnd();
+    else if (a === "voice") { st.voice = !st.voice; if (!st.voice) try { speechSynthesis.cancel(); } catch (x) {} navCard(); }
+    else if (a === "ar") arOpen();
+    else if (a === "armap") arClose();
     else if (a === "redit") { const r = M.rooms.get(card.dataset.key); if (r) roomEdit(r); }
     else if (a === "rsave") roomSave();
     else if (a === "fpedit") openFp(card.dataset.fp, true);
@@ -1079,12 +1224,13 @@ function mount(el, data, opts) {
   const api = {
     setData,
     setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir"].includes(s.kind)) reopen(s); },
+    navigate(kind, key) { if (kind === "room") { const r = M.rooms.get(key); if (!r) return false; st.hl = new Set([key]); openRoom(r, false); if (!r.fp) return false; } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return false; openPoi(p); } else return false; goTo(kind, key); return true; },
     focus(kind, key) { if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
     stats() { return { rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
-    destroy() { dead = true; if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
+    destroy() { dead = true; arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };
-  if (opts.start && opts.start.kind) setTimeout(() => { try { api.focus(opts.start.kind, opts.start.key); } catch (e) {} }, 60);
+  if (opts.start && opts.start.kind) setTimeout(() => { try { if (opts.start.go) api.navigate(opts.start.kind, opts.start.key) || api.focus(opts.start.kind, opts.start.key); else api.focus(opts.start.kind, opts.start.key); } catch (e) {} }, 60);
   return api;
 }
-window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, CAMPUS, route };
+window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, CAMPUS, route, POI };
 })();

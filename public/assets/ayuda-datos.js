@@ -23,6 +23,8 @@ window.AYUDA = {
         "<b>Cómo llegar</b> dibuja la ruta por los andadores desde la entrada (o desde donde estás) y te da las indicaciones paso a paso. <b>Compartir</b> manda el lugar por WhatsApp con su enlace.",
         "El botón <b>Lugares</b> abre la lista de todos los edificios y sus áreas, los puntos útiles (baños, bebederos, salidas…) que puedes agregar, la <b>Ruta de revisión</b> con lo que falta revisar en orden y <b>Descargar plano</b>.",
         "Mueve el mapa con un dedo; con dos dedos acercas y giras. La brújula pone el norte arriba y el botón 2D/3D cambia la vista.",
+        "En «Cómo llegar»: <b>Ver recorrido</b> te muestra el camino en 3D, y <b>Guiarme</b> te va diciendo en voz por dónde ir mientras caminas (si te desvías, recalcula). Con <b>Cámara</b> aparece una flecha sobre lo que ve tu celular que apunta hacia dónde caminar.",
+        "También puedes preguntarle a Lumen: «¿dónde está la biblioteca?», «llévame a los baños» o «cómo llego al edificio B». Y al escanear un marbete, <b>Ver en el mapa</b> te muestra dónde le toca estar.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
       ],
@@ -335,6 +337,8 @@ window.AYUDA = {
         "<b>Cómo llegar</b> dibuja la ruta por los andadores desde la entrada (o desde donde estás) y te da las indicaciones paso a paso. <b>Compartir</b> manda el lugar por WhatsApp con su enlace.",
         "El botón <b>Lugares</b> abre la lista de todos los edificios y sus áreas, los puntos útiles (baños, bebederos, salidas…) que puedes agregar, la <b>Ruta de revisión</b> con lo que falta revisar en orden y <b>Descargar plano</b>.",
         "Mueve el mapa con un dedo; con dos dedos acercas y giras. La brújula pone el norte arriba y el botón 2D/3D cambia la vista.",
+        "En «Cómo llegar»: <b>Ver recorrido</b> te muestra el camino en 3D, y <b>Guiarme</b> te va diciendo en voz por dónde ir mientras caminas (si te desvías, recalcula). Con <b>Cámara</b> aparece una flecha sobre lo que ve tu celular que apunta hacia dónde caminar.",
+        "También puedes preguntarle a Lumen: «¿dónde está la biblioteca?», «llévame a los baños» o «cómo llego al edificio B». Y al escanear un marbete, <b>Ver en el mapa</b> te muestra dónde le toca estar.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
       ],
