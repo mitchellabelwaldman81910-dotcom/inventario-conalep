@@ -426,15 +426,23 @@ S.scan = async () => {
   video.srcObject = scanStream; await video.play().catch(() => {});
   msg.textContent = "Buscando un código QR…";
   let det = null; if ("BarcodeDetector" in window) { try { det = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) {} }
-  if (!det && !window.QRDec) { await F.load("assets/qrdec.js", "QRDec").catch(() => {}); }
-  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true }); let busy = false, last = 0;
+  if (!window.QRDec) { await F.load("assets/qrdec.js", "QRDec").catch(() => {}); }
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true }); let busy = false, last = 0, pass = 0;
+  // el lector propio alterna el centro a buena resolución y la imagen completa
+  const jsRead = () => {
+    const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
+    let sx = 0, sy = 0, sw = vw, sh = vh, k = Math.min(1, 900 / Math.max(vw, vh));
+    if (pass++ % 2 === 0) { const side = Math.min(vw, vh) * 0.8; sx = (vw - side) / 2; sy = (vh - side) / 2; sw = sh = side; k = Math.min(1, 700 / side); }
+    const w = Math.round(sw * k), hh = Math.round(sh * k); cv.width = w; cv.height = hh; cx.drawImage(video, sx, sy, sw, sh, 0, 0, w, hh);
+    const d = cx.getImageData(0, 0, w, hh); return window.QRDec.decode({ data: d.data, width: w, height: hh });
+  };
   const loop = async (t) => {
     if (!scanEl) return; scanRaf = requestAnimationFrame(loop);
-    if (busy || t - last < 160 || video.readyState < 2) return; busy = true; last = t;
+    if (busy || t - last < 70 || video.readyState < 2) return; busy = true; last = t;
     try {
       let txt = null;
-      if (det) { const r = await det.detect(video); if (r.length) txt = r[0].rawValue; }
-      else if (window.QRDec) { const w = 640, hh = Math.round((video.videoHeight / video.videoWidth) * w) || 480; cv.width = w; cv.height = hh; cx.drawImage(video, 0, 0, w, hh); const d = cx.getImageData(0, 0, w, hh); txt = window.QRDec.decode({ data: d.data, width: w, height: hh }); }
+      if (det) { try { const r = await det.detect(video); if (r.length) txt = r[0].rawValue; } catch (e) {} }
+      if (!txt && window.QRDec) txt = jsRead();
       if (txt) { stop(); S.handleCode(String(txt)); }
     } catch (e) {}
     busy = false;

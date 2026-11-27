@@ -1422,12 +1422,15 @@ async function openScan(mode) {
   try { SC.wake = await navigator.wakeLock?.request("screen"); } catch (e) { SC.wake = null; }
   if (!navigator.mediaDevices?.getUserMedia) { scanFail("Este navegador no permite usar la cámara."); return; }
   try {
-    SC.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    // más resolución = más detalle en marbetes chicos o lejanos (el lector solo usa la parte del recuadro)
+    SC.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false });
   } catch (e) { scanFail(e.name === "NotAllowedError" ? "No hay permiso para usar la cámara. Actívalo en los ajustes del navegador." : "No se pudo abrir la cámara (" + (e.message || e.name) + ")."); return; }
   if ($("scan").hidden) { SC.stream.getTracks().forEach((t) => t.stop()); SC.stream = null; return; }
   const vid = $("vid"); vid.srcObject = SC.stream; try { await vid.play(); } catch (e) {}
   const tr = SC.stream.getVideoTracks()[0]; const caps = tr.getCapabilities ? tr.getCapabilities() : {};
   $("storch").hidden = !caps.torch; SC.torch = false; $("storch").classList.remove("on");
+  try { const adv = {}; if ((caps.focusMode || []).includes("continuous")) adv.focusMode = "continuous"; if ((caps.exposureMode || []).includes("continuous")) adv.exposureMode = "continuous"; if (Object.keys(adv).length) await tr.applyConstraints({ advanced: [adv] }); } catch (e) {}
+  SC.dark = 0; SC.pi = 0; SC.wbusy = false; scanWorker();
   SC.zoomMax = caps.zoom ? Math.min(caps.zoom.max, 3) : 1; SC.zoom = 1; $("szoom").hidden = !(SC.zoomMax > 1.4); $("szoom").textContent = "1×";
   if (!SC.det && "BarcodeDetector" in window) { try { const f = await BarcodeDetector.getSupportedFormats(); if (f.includes("qr_code")) { const want = ["qr_code", "code_128", "code_39", "code_93", "ean_13", "ean_8", "upc_a", "upc_e", "itf", "codabar", "data_matrix", "pdf417"].filter((x) => f.includes(x)); SC.det = new BarcodeDetector({ formats: want }); } } catch (e) {} }
   SC.run = true; tick();
@@ -1458,23 +1461,64 @@ function vidMap() {
   const vid = $("vid"), vw = vid.videoWidth, vh = vid.videoHeight, r = vid.getBoundingClientRect(); if (!vw || !r.width) return null;
   const s = Math.max(r.width / vw, r.height / vh); return { s, ox: r.left + (r.width - vw * s) / 2, oy: r.top + (r.height - vh * s) / 2, vw, vh };
 }
+/* v22: el lector trabaja en segundo plano y alterna tres vistas del cuadro:
+   c = el recuadro y su orilla a buena resolución · z = solo el recuadro, sin reducir (marbetes lejanos) · f = toda la imagen (por si el QR quedó fuera) */
+const SCAN_PASSES = ["c", "z", "c", "f"];
+function scanWorker() {
+  if (SC.wk !== undefined) return;
+  try { SC.wk = new Worker("qrworker.js"); SC.wk.onmessage = (e) => scanGot(e.data); SC.wk.onerror = () => { SC.wk = null; SC.wbusy = false; }; } catch (e) { SC.wk = null; }
+}
+function grab(pass) {
+  const vid = $("vid"), vw = vid.videoWidth, vh = vid.videoHeight; if (!vw) return null;
+  let sx = 0, sy = 0, sw = vw, sh = vh, k = Math.min(1, 960 / Math.max(vw, vh));
+  if (pass !== "f") {
+    const m = vidMap(), fr = document.querySelector(".sc-frame")?.getBoundingClientRect();
+    if (m && fr && fr.width) {
+      const cx = (fr.left + fr.width / 2 - m.ox) / m.s, cy = (fr.top + fr.height / 2 - m.oy) / m.s;
+      const side = Math.min(vw, vh, (fr.width / m.s) * (pass === "z" ? 1.05 : 1.7));
+      sx = Math.max(0, Math.min(vw - side, cx - side / 2)); sy = Math.max(0, Math.min(vh - side, cy - side / 2)); sw = sh = side;
+      k = Math.min(1, (pass === "z" ? 760 : 680) / side);
+    }
+  }
+  const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+  if (!SC.cv) { SC.cv = document.createElement("canvas"); SC.cx = SC.cv.getContext("2d", { willReadFrequently: true }); }
+  if (SC.cv.width !== w || SC.cv.height !== h) { SC.cv.width = w; SC.cv.height = h; }
+  SC.cx.drawImage(vid, sx, sy, sw, sh, 0, 0, w, h);
+  const img = SC.cx.getImageData(0, 0, w, h);
+  if (pass === "c") { const d = img.data; let t = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { t += d[i] + d[i + 1] + d[i + 2]; n++; } scanLight(t / (n * 3)); }
+  return { img, ox: sx, oy: sy, k, pass };
+}
+// poca luz: si hay linterna, se sugiere prenderla
+function scanLight(avg) {
+  SC.dark = avg < 55 ? (SC.dark || 0) + 1 : 0;
+  const t = $("stip"); if (!t || $("storch").hidden || SC.torch) return;
+  if (SC.dark === 25) { t.textContent = "Hay poca luz: prende la linterna"; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; t.textContent = "Acomoda el QR dentro del recuadro"; }, 3500); }
+}
+function scanJs() {
+  if (SC.wbusy || SC.paused || !SC.run) return;
+  const vid = $("vid"); if (vid.readyState < 2) return;
+  const g = grab(SCAN_PASSES[SC.pi++ % SCAN_PASSES.length]); if (!g) return;
+  if (SC.wk) {
+    SC.wbusy = true; SC.wpass = g.pass; const id = (SC.wid = (SC.wid || 0) + 1);
+    clearTimeout(SC.wt); SC.wt = setTimeout(() => { SC.wbusy = false; }, 2000);
+    try { SC.wk.postMessage({ id, w: g.img.width, h: g.img.height, buf: g.img.data.buffer, ox: g.ox, oy: g.oy, k: g.k }, [g.img.data.buffer]); } catch (e) { SC.wbusy = false; SC.wk = null; }
+  } else if (window.QRDec) {
+    const txt = window.QRDec.decode(g.img), l = txt && window.QRDec.loc ? window.QRDec.loc() : null;
+    scanGot({ txt, loc: l ? { x: g.ox + l.x / g.k, y: g.oy + l.y / g.k } : null, sync: true });
+  }
+}
+function scanGot(r) {
+  if (!r.sync) { clearTimeout(SC.wt); SC.wbusy = false; }
+  if (!SC.run || SC.paused) return;
+  if (r.txt) { const where = framePos(r.loc ? [r.loc] : null); if (where === "out") misframed(r.txt); else onCode(r.txt, "qr_code", true); }
+  if (!r.sync) scanJs(); // en cuanto termina uno, ya va por el siguiente cuadro
+}
 // bien puesto = el centro del QR cae dentro del recuadro (con un poco de holgura)
 function framePos(pts) {
   const m = vidMap(), fr = document.querySelector(".sc-frame")?.getBoundingClientRect(); if (!m || !fr || !pts || !pts.length) return null;
   const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-  const x = m.ox + cx * m.s, y = m.oy + cy * m.s, tol = fr.width * 0.06;
+  const x = m.ox + cx * m.s, y = m.oy + cy * m.s, tol = fr.width * 0.18;
   return x >= fr.left - tol && x <= fr.right + tol && y >= fr.top - tol && y <= fr.bottom + tol ? "in" : "out";
-}
-function frameText() {
-  const vid = $("vid"); const vw = vid.videoWidth, vh = vid.videoHeight; if (!vw) return null;
-  const k = Math.min(1, 960 / vw), w = Math.round(vw * k), h = Math.round(vh * k);
-  if (!SC.cv) { SC.cv = document.createElement("canvas"); SC.cx = SC.cv.getContext("2d", { willReadFrequently: true }); }
-  SC.cv.width = w; SC.cv.height = h; SC.cx.drawImage(vid, 0, 0, w, h);
-  const id = SC.cx.getImageData(0, 0, w, h);
-  const txt = window.QRDec.decode({ data: id.data, width: w, height: h });
-  const l = txt && window.QRDec.loc ? window.QRDec.loc() : null;
-  SC.loc = l ? [{ x: l.x / k, y: l.y / k }] : null;
-  return txt;
 }
 // QR legible pero fuera del recuadro: alerta fuerte (sin repetirse a cada instante) y no se registra
 let lastMis = 0;
@@ -1494,11 +1538,11 @@ async function tick() {
     if (!SC.paused && vid.readyState >= 2) {
       let txt = null, fmt = "qr_code", where = null;
       if (SC.det) { try { const r = await SC.det.detect(vid); const q = r.find((x) => x.format === "qr_code") || r.find((x) => C.findTok(x.rawValue) || C.findBySerial(x.rawValue).length); if (q) { txt = q.rawValue; fmt = q.format || "qr_code"; if (fmt === "qr_code") { const b = q.boundingBox; where = framePos(q.cornerPoints && q.cornerPoints.length ? q.cornerPoints : b ? [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y }, { x: b.x + b.width, y: b.y + b.height }, { x: b.x, y: b.y + b.height }] : null); } } } catch (e) {} }
-      if (!txt) { txt = frameText(); fmt = "qr_code"; if (txt) where = framePos(SC.loc); }
       if (txt) { if (where === "out") misframed(txt); else onCode(txt, fmt, true); }
+      else scanJs(); // el lector propio corre aparte y no espera al siguiente turno
     }
   } catch (e) { console.error(e); }
-  SC.timer = setTimeout(tick, 90);
+  SC.timer = setTimeout(tick, SC.det ? 70 : 40);
 }
 function onCode(txt, fmt, framed) {
   if (fmt && fmt !== "qr_code") { const raw = String(txt || "").trim(); if (!C.findTok(raw) && !C.findBySerial(raw).length) return; txt = raw; } // códigos de barras ajenos al inventario se ignoran sin molestar
