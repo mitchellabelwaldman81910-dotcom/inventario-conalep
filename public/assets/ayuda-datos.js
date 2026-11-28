@@ -18,7 +18,8 @@ window.AYUDA = {
       kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante",
       pasos: [
         "Ábrelo en Inicio → <b>Mapa 3D</b> o en <b>Más</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
-        "Toca un edificio y luego <b>Decir qué hay aquí</b>: marca los grupos de áreas que están en él y ponle nombre. Lo que todavía no tiene edificio espera abajo, en amarillo («Por ubicar»).",
+        "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
+        "Las áreas del inventario se acomodan solas en su salón (por ejemplo «EDIFICIO D-AULA 4» va al Aula 5 del plano). Si alguna quedó mal o está «Por ubicar» (abajo, en amarillo), ábrela y en <b>Editar lugar</b> elige su salón. Si un edificio no corresponde, ábrelo y en <b>Editar edificio</b> elige cuál es.",
         "Toca un salón para ver sus resguardantes y artículos. Con <b>Editar lugar</b> le pones su edificio, si está en planta alta y una referencia para encontrarlo (por ejemplo «segunda puerta a la izquierda»).",
         "<b>Cómo llegar</b> dibuja la ruta por los andadores desde la entrada (o desde donde estás) y te da las indicaciones paso a paso. <b>Compartir</b> manda el lugar por WhatsApp con su enlace.",
         "El botón <b>Lugares</b> abre la lista de todos los edificios y sus áreas, los puntos útiles (baños, bebederos, salidas…) que puedes agregar, la <b>Ruta de revisión</b> con lo que falta revisar en orden y <b>Descargar plano</b>.",
@@ -332,7 +333,8 @@ window.AYUDA = {
       kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante",
       pasos: [
         "Ábrelo en el menú, en <b>Inventario → Mapa 3D</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
-        "Toca un edificio y luego <b>Decir qué hay aquí</b>: marca los grupos de áreas que están en él y ponle nombre. Lo que todavía no tiene edificio espera abajo, en amarillo («Por ubicar»).",
+        "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
+        "Las áreas del inventario se acomodan solas en su salón (por ejemplo «EDIFICIO D-AULA 4» va al Aula 5 del plano). Si alguna quedó mal o está «Por ubicar» (abajo, en amarillo), ábrela y en <b>Editar lugar</b> elige su salón. Si un edificio no corresponde, ábrelo y en <b>Editar edificio</b> elige cuál es.",
         "Toca un salón para ver sus resguardantes y artículos. Con <b>Editar lugar</b> le pones su edificio, si está en planta alta y una referencia para encontrarlo (por ejemplo «segunda puerta a la izquierda»).",
         "<b>Cómo llegar</b> dibuja la ruta por los andadores desde la entrada (o desde donde estás) y te da las indicaciones paso a paso. <b>Compartir</b> manda el lugar por WhatsApp con su enlace.",
         "El botón <b>Lugares</b> abre la lista de todos los edificios y sus áreas, los puntos útiles (baños, bebederos, salidas…) que puedes agregar, la <b>Ruta de revisión</b> con lo que falta revisar en orden y <b>Descargar plano</b>.",
