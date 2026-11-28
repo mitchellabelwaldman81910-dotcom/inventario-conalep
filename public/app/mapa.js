@@ -32,8 +32,10 @@ const CAMPUS = {
   lote: [[100, 478], [110, 440], [818, 428], [818, 600], [765, 820], [722, 1000], [724, 1578], [600, 1600], [160, 1622], [105, 1200]].map((p) => W(p[0], p[1])),
   suelo: [
     { r: R(110, 442, 380, 560), c: "#2c3436", t: "Estacionamiento" },
+    { r: R(560, 440, 815, 572), c: "#2c3436", t: "Estacionamiento de maestros" },
+    { r: R(478, 786, 716, 888), c: "#2f5a35", t: "Área verde" },
     { r: R(285, 655, 460, 880), c: "#5d6158", t: "Plaza cívica" },
-    { r: R(150, 1380, 712, 1600), c: "#4a4a2e", t: "Campo" },
+    { r: R(150, 1380, 712, 1600), c: "#4a4a2e", t: "Patio" },
   ],
   calles: [
     { r: R(0, 300, 920, 420), t: "Avenida", v: false },
@@ -42,7 +44,7 @@ const CAMPUS = {
   edificios: [
     { id: "e1", n: "Nave de lámina", r: R(165, 570, 405, 650), c: "#9aa3a6", h: 22 },
     { id: "e2", n: "Entrada", r: R(385, 505, 470, 565), c: "#d6d6cc", h: 14 },
-    { id: "e3", n: "Cafetería", r: R(475, 580, 722, 660), c: "#5a3a34", h: 16 },
+    { id: "e3", n: "Laboratorios", r: R(475, 580, 722, 660), c: "#5a3a34", h: 16 },
     { id: "e4", n: "Edificio techo rojo norte", r: R(458, 698, 715, 780), c: "#a8473a", h: 18 },
     { id: "e5", n: "Edificio techo rojo poniente", r: R(180, 905, 435, 998), c: "#a8473a", h: 18 },
     { id: "e6", n: "Edificio oriente 1", r: R(488, 893, 680, 985), c: "#5a3a34", h: 16 },
@@ -51,7 +53,8 @@ const CAMPUS = {
     { id: "e9", n: "Domo (cancha techada)", r: R(222, 1065, 390, 1275), c: "#a9c4cf", h: 30 },
     { id: "e10", n: "Edificio techo rojo sur", r: R(490, 1265, 668, 1365), c: "#a8473a", h: 18 },
     { id: "e11", n: "Edificio blanco", r: R(318, 1298, 440, 1368), c: "#d6d6cc", h: 14 },
-    { id: "e12", n: "Caseta", r: R(343, 1372, 390, 1418), c: "#8c9496", h: 10 },
+    { id: "e12", n: "Módulo pequeño", r: R(343, 1372, 390, 1418), c: "#8c9496", h: 10 },
+    { id: "e14", n: "Caseta", r: R(676, 1478, 718, 1522), c: "#b9b2a4", h: 10 },
     { id: "e13", n: "Edificio gris junto a la plaza", r: R(175, 715, 285, 865), c: "#7f8f96", h: 14 },
   ],
   arboles: [[365, 660, 34], [590, 525, 30], [300, 1030, 34], [380, 1020, 30], [560, 1010, 34], [580, 1110, 34], [420, 1225, 34], [650, 1400, 28], [160, 1060, 38], [150, 1500, 28], [660, 1525, 24], [650, 860, 28], [450, 840, 24], [320, 880, 20], [600, 1240, 22], [680, 1230, 20], [140, 900, 28], [500, 800, 22], [130, 640, 26], [700, 690, 20], [250, 1010, 26], [120, 1350, 26]].map((t) => { const p = W(t[0], t[1]); return [p[0], p[1], t[2] * PXU]; }),
@@ -61,11 +64,11 @@ const CAMPUS = {
     [372, 770, "el centro de la plaza cívica"], [468, 840, "la esquina sureste de la plaza cívica"], [468, 940, "el pasillo oriente"],
     [468, 1048, "el pasillo oriente"], [468, 1180, "el pasillo oriente"], [468, 1318, "el final del pasillo oriente"],
     [330, 885, "la orilla sur de la plaza cívica"], [300, 1040, "el pasillo entre {e5} y {e9}"], [410, 1040, "el cruce junto a {e9}"],
-    [410, 1180, "el costado de {e9}"], [410, 1290, "el frente de {e11}"], [420, 1450, "el campo"],
+    [410, 1180, "el costado de {e9}"], [410, 1290, "el frente de {e11}"], [420, 1450, "el patio"],
     [300, 668, "el frente de {e1}"], [230, 885, "el paso entre {e13} y {e5}"], [150, 950, "el andador poniente"], [150, 1040, "el andador poniente"],
-    [150, 690, "el andador poniente"],
+    [150, 690, "el andador poniente"], [660, 1500, "la caseta"],
   ].map((n) => { const p = W(n[0], n[1]); return { x: p[0], y: p[1], n: n[2] }; }),
-  andadores: [[0, 1], [1, 2], [2, 15], [2, 3], [15, 3], [3, 4], [2, 4], [3, 9], [9, 4], [4, 5], [5, 6], [6, 7], [7, 8], [9, 16], [16, 17], [17, 19], [19, 15], [17, 18], [18, 10], [10, 11], [11, 6], [11, 12], [12, 13], [13, 8], [13, 14]],
+  andadores: [[0, 1], [1, 2], [2, 15], [2, 3], [15, 3], [3, 4], [2, 4], [3, 9], [9, 4], [4, 5], [5, 6], [6, 7], [7, 8], [9, 16], [16, 17], [17, 19], [19, 15], [17, 18], [18, 10], [10, 11], [11, 6], [11, 12], [12, 13], [13, 8], [13, 14], [14, 20]],
 };
 const ENTRADA = CAMPUS.nodos[0];
 
@@ -82,6 +85,7 @@ const OFICIAL = {
   H: { n: "Edificio H", sub: "Aulas y hotelito", fp: "e8", s: [["hwc", "Baños de mujeres", "wc", 0, 0, 0.15, 1], ["hhotel", "Taller de hospedaje (hotelito)", "taller", 0.15, 0, 0.43, 1], ["h20", "Aula 20", "aula", 0.43, 0, 0.71, 1], ["h19", "Aula 19", "aula", 0.71, 0, 1, 1]] },
   T: { n: "Transporte ferroviario", sub: "Aulas", fp: "e11", s: [["t23", "Aula 23", "aula", 0, 0, 0.5, 1], ["t22", "Aula 22", "aula", 0.5, 0, 1, 1]] },
   X: { n: "Taller de autotrónica", sub: "", fp: "e10", s: [["xauto", "Taller de autotrónica", "taller", 0, 0, 1, 1]] },
+  L: { n: "Laboratorios", sub: "Informática", fp: "e3", s: [["lab1", "Laboratorio de informática 1", "lab", 0, 0, 0.27, 1], ["lab2", "Laboratorio de informática 2", "lab", 0.27, 0, 0.54, 1], ["lab3", "Laboratorio de informática 3", "lab", 0.54, 0, 0.81, 1], ["ljef", "Jefatura de informática", "oficina", 0.81, 0, 1, 1]] },
   M: { n: "Domo deportivo", sub: "Básquetbol", fp: "e9", s: [["mdomo", "Domo deportivo de básquetbol", "domo", 0, 0, 1, 1]] },
 };
 const SEC_H = { wc: 8, domo: 24 }, SEC_ICO = { aula: "🎓", oficina: "🗂️", taller: "🛠️", lab: "🧪", biblioteca: "📚", sala: "🎬", wc: "🚻", domo: "🏀" };
@@ -98,6 +102,8 @@ function secOf(area) {
     [/SERVICIOS ADMINISTRATIVOS: OFICINA$|RECURSOS FINANCIEROS|^RECURSOS HUMANOS(: OFICINA)?$|SUBJEFATURA DE RECURSOS HUMANOS|^AUXILIAR DE RECURSOS HUMANOS$|SUBJEFATURA DE RECURSOS MATERIALES: OFICINA|^CAJA/, "aadm"],
     [/PROMOCION Y VINCULACION/, "bprom"], [/TALLERES Y LABORATORIOS/, "btal"], [/MANTENIMIENTO Y REDES/, "btmr"],
     [/FISICA Y QUIMICA|LABORATORIO DE QUIMICA/, "equim"], [/TECNICAS DE ENFERMERIA|LABORATORIO DE ENFERMERIA/, "eenf"], [/COORDINACION DE ENFERMERIA/, "ecoord"],
+    [/^LAB(ORATORIO)?\s*(DE\s*)?INF(O|ORMATICA)?\s*0?1\b/, "lab1"], [/^LAB(ORATORIO)?\s*(DE\s*)?INF(O|ORMATICA)?\s*0?2\b/, "lab2"], [/^LAB(ORATORIO)?\s*(DE\s*)?INF(O|ORMATICA)?\s*0?3\b/, "lab3"],
+    [/^JEFATURA DE PROYECTO DE INFORMATICA(: OFICINA.*|: RACK GENERAL)?$|^SUBJEFATURA DE INFORMATICA/, "ljef"],
     [/HOSPITALIDAD|HOSPEDAJE|HOTELITO/, "hhotel"], [/AUTOTRONICA/, "xauto"], [/\bDOMO\b/, "mdomo"]];
   for (const [re, id] of R2) if (re.test(a)) return id;
   return null;
@@ -294,6 +300,10 @@ const CSS = `
 .mpx-bd .pois{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px}
 .mpx-bd .pois button{min-height:56px;border-radius:12px;background:rgba(120,230,190,.08);font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px}
 .mpx-bd .pois button span{font-size:20px}.mpx-bd .pois button[aria-pressed=true]{background:#1fbf84;color:#04231a;font-weight:700}
+.mpx-plan{position:relative;margin:8px 6px 4px;border-radius:10px;border:2px solid rgba(236,244,240,.55);background:rgba(255,255,255,.04);overflow:hidden}
+.mpx-plan .cell{font-size:11px;position:absolute;box-sizing:border-box;border:1px solid rgba(3,14,12,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px 3px;text-align:center;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.75);overflow:hidden;border-radius:0}
+.mpx-plan .cell b{font-size:inherit;line-height:1.1;font-weight:700;overflow-wrap:anywhere}.mpx-plan .cell small{font-size:10px;opacity:.9}
+.mpx-plan .cell:active,.mpx-plan .cell:hover{filter:brightness(1.18)}
 .mpx-ph{display:flex;gap:8px;overflow-x:auto;padding:4px 6px 8px;-webkit-overflow-scrolling:touch}
 .mpx-ph button{flex:none;width:84px;height:84px;border-radius:12px;overflow:hidden;background:rgba(120,230,190,.1);border:1px dashed rgba(120,230,190,.35);display:grid;place-items:center;font-size:12.5px;color:#bff3dd;text-align:center;line-height:1.2;padding:4px}
 .mpx-ph button.th{border:0;padding:0}.mpx-ph img{width:100%;height:100%;object-fit:cover;display:block}
@@ -548,14 +558,25 @@ function mount(el, data, opts) {
   const ctr = (r) => [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
   const floorVis = (r) => st.floor === "all" || String(r.floor) === st.floor;
 
-  function drawRooms(list, K, labels, pins) {
+  /* al abrir un edificio sus secciones se separan (vista cortada) y el resto se atenúa */
+  const exOf = (b) => (st.ex && st.ex[b.id]) || 0;
+  function exTarget(b) { return st.selB === b.id || (st.sel && st.sel.isSec && st.sel.fp === b) || (st.sel && st.sel.secP && st.sel.secP.fp === b) ? 1 : 0; }
+  function stepEx() { let moving = false; st.ex = st.ex || {}; for (const b of M.fps) { if (!b.secs.length) continue; const t = exTarget(b), c = st.ex[b.id] || 0, n = motion ? c + (t - c) * 0.22 : t; st.ex[b.id] = Math.abs(t - n) < 0.004 ? t : n; if (st.ex[b.id] !== t) moving = true; } return moving; }
+  function exBox(P, ex) {
+    if (!ex) return P.box; const f = P.fp.f.r, cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2, sx = (P.box.x0 + P.box.x1) / 2, sy = (P.box.y0 + P.box.y1) / 2, k = 0.22 * ex;
+    const dx = (sx - cx) * k, dy = (sy - cy) * k, lift = 7 * ex; return { x0: P.box.x0 + dx, x1: P.box.x1 + dx, y0: P.box.y0 + dy, y1: P.box.y1 + dy, z0: P.box.z0 + lift, z1: P.box.z1 + lift + 4 * ex };
+  }
+  function drawRooms(list, K, labels, pins, ex) {
+    ex = ex || 0;
     const rs = list.slice().sort((a, c) => (a.box.z0 - c.box.z0) || (proj(...ctr(a.box), 0, K)[2] - proj(...ctr(c.box), 0, K)[2]));
     for (const r of rs) {
       const vis = floorVis(r), on = st.sel === r, hl = st.hl.has(r.key) || (r.isSec && r.areas.some((a) => st.hl.has(a.key))), col = colorOf(r);
       if (!vis) { ctx.globalAlpha = 0.14; box(r.box, col, K, null); ctx.globalAlpha = 1; continue; }
-      const top = box(r.box, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : null);
+      const bx = r.isSec ? exBox(r, ex) : r.box;
+      if (r.isSec && ex > 0.02) { const g = rectPts(bx, PLATE, K); poly(g, "rgba(0,0,0,.22)"); }
+      const top = box(bx, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : ex > 0.5 ? "rgba(255,255,255,.55)" : null);
       const w = bboxW(top), cx = (top[0][0] + top[2][0]) / 2, cy = (top[0][1] + top[2][1]) / 2;
-      if (w > (r.isSec ? 30 : 42)) labels.push([cx, cy, r.isSec ? r.name : corto(r.name), w, 1]);
+      if (w > (r.isSec ? (ex > 0.5 ? 22 : 30) : 42)) labels.push([cx, cy, r.isSec ? r.name : corto(r.name), w, 1]);
       if (w > 30) pins.push([r, cx, cy, w]);
     }
   }
@@ -614,12 +635,15 @@ function mount(el, data, opts) {
         continue;
       }
       if (kind === "fp") {
+        const focusFp = st.selB || (st.sel && st.sel.isSec && st.sel.fp.id) || (st.sel && st.sel.secP && st.sel.secP.fp.id) || null;
+        ctx.globalAlpha = focusFp && focusFp !== b.id && !st.route && !st.tour ? 0.42 : 1;
         const f = b.f, on = st.selB === f.id, roof = hex(f.c), dest = (st.route && st.route.fp === f.id) || (st.tour && st.tour.fps.includes(f.id));
         if (b.secs.length) {
           box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: PLATE }, mix(roof, [20, 40, 36], 0.45), K, { kind: "fp", b }, on || dest ? "#ffffff" : "rgba(120,230,190,.45)");
-          drawRooms(b.secs, K, labels, pins);
-          const fr = proj((f.r.x0 + f.r.x1) / 2, f.r.y1, 0, K), bk = proj((f.r.x0 + f.r.x1) / 2, f.r.y0, 0, K), front = fr[2] >= bk[2] ? fr : bk;
-          labels.push([front[0], front[1] + (front === fr ? 13 : -9), fpName(f.id) + (fpSub(f.id) && cam.scale >= 0.9 ? " · " + fpSub(f.id) : ""), 0, 2]);
+          const far = cam.scale < 1.5 && !exOf(b);
+          const nL = labels.length; drawRooms(b.secs, K, labels, pins, exOf(b)); if (far) labels.length = nL; // de lejos: solo el nombre del edificio, encima
+          if (far) { const c = proj(...ctr(f.r), PLATE + 16, K); labels.push([c[0], c[1], fpName(f.id), 0, 2]); }
+          else { const fr = proj((f.r.x0 + f.r.x1) / 2, f.r.y1, 0, K), bk = proj((f.r.x0 + f.r.x1) / 2, f.r.y0, 0, K), front = fr[2] >= bk[2] ? fr : bk; labels.push([front[0], front[1] + (front === fr ? 13 : -9), fpName(f.id) + (fpSub(f.id) ? " · " + fpSub(f.id) : ""), 0, 2]); }
         } else if (!b.rooms.length) {
           box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: f.h }, mix(roof, [40, 50, 50], 0.25), K, { kind: "fp", b }, on || dest ? "#ffffff" : "rgba(3,14,12,.7)");
           const c = proj(...ctr(f.r), f.h, K); labels.push([c[0], c[1], fpName(f.id), 0, 3]);
@@ -631,6 +655,7 @@ function mount(el, data, opts) {
           const fr = proj((f.r.x0 + f.r.x1) / 2, f.r.y1, 0, K), bk = proj((f.r.x0 + f.r.x1) / 2, f.r.y0, 0, K), front = fr[2] >= bk[2] ? fr : bk;
           labels.push([front[0], front[1] + (front === fr ? 13 : -9), fpName(f.id) + (b.up ? " · 2 plantas" : "") + (cam.scale >= 0.9 ? "  ·  " + nf(b.n) : ""), 0, 2]);
         }
+        ctx.globalAlpha = 1;
         if (st.tour) { const i = st.tour.fps.indexOf(f.id); if (i >= 0) { const c = proj(...ctr(f.r), (b.up ? PLATE + FLOOR0 + SLAB + 30 : 40), K); ctx.fillStyle = "#2a6fdb"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c[0], c[1] - 6, 13, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.font = "800 13px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), c[0], c[1] - 6); } }
       } else {
         box({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, z0: 0, z1: PLATE }, hex("#4a4128"), K, { kind: "st", b }, "rgba(241,192,75,.6)");
@@ -652,7 +677,7 @@ function mount(el, data, opts) {
     for (const c of CAMPUS.calles) { const p = c.v ? proj((c.r.x0 + c.r.x1) / 2, lotBox.y0 + (lotBox.y1 - lotBox.y0) * 0.55, 0, K) : proj(lotBox.x0 + (lotBox.x1 - lotBox.x0) * 0.4, (c.r.y0 + c.r.y1) / 2, 0, K); ctx.font = "600 11px system-ui,sans-serif"; halo(c.t, p[0], p[1], "rgba(240,220,140,.8)"); }
     for (const [x, y, txt, w, k] of labels) {
       if (k === 1) { ctx.font = "600 10.5px system-ui,sans-serif"; halo(fitText(txt, w - 6), x, y + 6, "#f4fffa"); }
-      else if (k === 3) { if (cam.scale < 0.55) continue; ctx.font = "600 11px system-ui,sans-serif"; halo(txt, x, y, "#e9efe9"); }
+      else if (k === 3) { if (cam.scale < 1.1) continue; ctx.font = "600 11px system-ui,sans-serif"; halo(txt, x, y, "#e9efe9"); }
       else if (k === 4) { ctx.font = "700 11.5px system-ui,sans-serif"; halo(cam.scale < 0.5 ? txt.split("  ·  ")[0] : txt, x, y, "#ffd98a"); }
       else { ctx.font = "700 11.5px system-ui,sans-serif"; halo(txt, x, y, "#9ff3d2"); }
     }
@@ -697,11 +722,12 @@ function mount(el, data, opts) {
   function headVec() { return rot(northVec(), (st.head * Math.PI) / 180); }
   const need = () => { st.dirty = true; loop(); };
   function loop() { if (!raf && !dead) raf = requestAnimationFrame(frame); }
-  const live = () => st.prev || st.nav || st.ar || cam.anim || st.hl.size || st.me || (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt) || ((st.route || st.tour) && motion);
+  const live = () => st.exMoving || st.prev || st.nav || st.ar || cam.anim || st.hl.size || st.me || (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt) || ((st.route || st.tour) && motion);
   function frame(now) {
     raf = 0; if (dead) return;
     if (cam.anim) stepAnim(now);
     if (st.prev) stepPreview(now); else if (st.nav) navFollow();
+    if (M && stepEx()) st.dirty = true, st.exMoving = true; else st.exMoving = false;
     if (st.ar) arUpdate();
     if (st.dirty || live()) { st.dirty = false; draw(now); }
     if (live()) raf = requestAnimationFrame(frame);
@@ -813,12 +839,14 @@ function mount(el, data, opts) {
       const list = (fl) => b.rooms.filter((r) => r.floor === fl).sort((a, c) => a.name.localeCompare(c.name, "es")).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}${info(r.key).ref ? `<small>${esc(info(r.key).ref)}</small>` : ""}</span><small>${nf(r.n)}</small></button>`).join("");
       const secList = b.secs.map((P) => `<button type="button" class="it" data-sec="${P.sid}"><span class="ico">${SEC_ICO[P.kind] || "📍"}</span><span>${esc(P.name)}${info(P.key).ref ? `<small>${esc(info(P.key).ref)}</small>` : P.areas.length ? `<small>${esc(P.areas.map((a) => a.name).slice(0, 2).join(", "))}${P.areas.length > 2 ? "…" : ""}</small>` : ""}</span><small>${P.n ? nf(P.n) : ""}</small></button>`).join("");
       const extra = b.extra.map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("");
+      const pl = b.off ? (() => { const fr = f.r, wd = fr.x1 - fr.x0, dp = fr.y1 - fr.y0, asp = clamp(Math.max(wd, dp) / Math.min(wd, dp), 1.5, 2.6) / (OFICIAL[b.off].s.some((x) => x[6] - x[4] < 0.25) ? 1.35 : 1); const byId = new Map(b.secs.map((P) => [P.sid, P]));
+        return `<h4>Plano del edificio · toca una sección</h4><div class="mpx-plan" style="aspect-ratio:${asp.toFixed(2)}">${OFICIAL[b.off].s.map(([sid, name, kind, x0, y0, x1, y1]) => { const P = byId.get(sid); return `<button type="button" class="cell" data-sec="${sid}" style="${y1 - y0 < 0.25 ? "font-size:9.5px;" : ""}left:${(x0 * 100).toFixed(2)}%;top:${(y0 * 100).toFixed(2)}%;width:${((x1 - x0) * 100).toFixed(2)}%;height:${((y1 - y0) * 100).toFixed(2)}%;background:${rgb(colorOf(P))}" aria-label="${esc(name)}${P.n ? ", " + nf(P.n) + " artículos" : ""}"><b>${esc(name.replace(/^Aula /, "Aula\u00a0"))}</b>${P.n && y1 - y0 >= 0.25 ? `<small>${nf(P.n)}</small>` : ""}</button>`; }).join("")}</div>`; })() : "";
       show("fp", head(fpName(id) + (fpSub(id) ? " · " + fpSub(id) : ""), b.areas.length ? `${nf(b.n)} artículos en ${nf(b.areas.length)} área${b.areas.length === 1 ? "" : "s"}${b.up ? " · 2 plantas" : ""} · ${pct}% revisado` : b.secs.length ? `${b.secs.length} secciones del plano` : "Todavía no dices qué hay aquí") + `
-        <div class="mpx-bd">${b.n ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}<h4>Fotos del edificio</h4>${photoStrip(id, fpName(id))}
-          ${b.secs.length ? `<h4>Salones y secciones</h4>${secList}${extra ? `<h4>Otras áreas en este edificio</h4>${extra}` : ""}` : b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
+        <div class="mpx-bd">${b.n ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${pl}<h4>Fotos del edificio</h4>${photoStrip(id, fpName(id))}
+          ${b.secs.length ? `<h4>Secciones en orden</h4>${secList}${extra ? `<h4>Otras áreas en este edificio</h4>${extra}` : ""}` : b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
         <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
       card.dataset.fp = id; loadThumbs();
-      const m = ctr(f.r); lookAt(m[0], m[1], 0, Math.max(cam.scale, 2.2));
+      const pad = Math.max(f.r.x1 - f.r.x0, f.r.y1 - f.r.y0) * 0.2; fitView(true, { x0: f.r.x0 - pad, y0: f.r.y0 - pad, x1: f.r.x1 + pad, y1: f.r.y1 + pad }, true);
     } else {
       const all = [...M.zonas.values()].sort((a, c) => zonaOrden(a.z) - zonaOrden(c.z)), mine = new Set(plan.asg[id] || []);
       const cur = offAt(id);
