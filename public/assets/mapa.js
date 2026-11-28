@@ -32,8 +32,7 @@ const CAMPUS = {
   lote: [[100, 478], [110, 440], [818, 428], [818, 600], [765, 820], [722, 1000], [724, 1578], [600, 1600], [160, 1622], [105, 1200]].map((p) => W(p[0], p[1])),
   suelo: [
     { r: R(110, 442, 380, 560), c: "#2c3436", t: "Estacionamiento" },
-    { r: R(285, 655, 460, 880), c: "#5d6158", t: "Plaza" },
-    { r: R(175, 715, 285, 865), c: "#3f5560", t: "Cancha", lines: true },
+    { r: R(285, 655, 460, 880), c: "#5d6158", t: "Plaza cívica" },
     { r: R(150, 1380, 712, 1600), c: "#4a4a2e", t: "Campo" },
   ],
   calles: [
@@ -53,20 +52,57 @@ const CAMPUS = {
     { id: "e10", n: "Edificio techo rojo sur", r: R(490, 1265, 668, 1365), c: "#a8473a", h: 18 },
     { id: "e11", n: "Edificio blanco", r: R(318, 1298, 440, 1368), c: "#d6d6cc", h: 14 },
     { id: "e12", n: "Caseta", r: R(343, 1372, 390, 1418), c: "#8c9496", h: 10 },
+    { id: "e13", n: "Edificio gris junto a la plaza", r: R(175, 715, 285, 865), c: "#7f8f96", h: 14 },
   ],
   arboles: [[365, 660, 34], [590, 525, 30], [300, 1030, 34], [380, 1020, 30], [560, 1010, 34], [580, 1110, 34], [420, 1225, 34], [650, 1400, 28], [160, 1060, 38], [150, 1500, 28], [660, 1525, 24], [650, 860, 28], [450, 840, 24], [320, 880, 20], [600, 1240, 22], [680, 1230, 20], [140, 900, 28], [500, 800, 22], [130, 640, 26], [700, 690, 20], [250, 1010, 26], [120, 1350, 26]].map((t) => { const p = W(t[0], t[1]); return [p[0], p[1], t[2] * PXU]; }),
   /* andadores por donde se camina (para «cómo llegar»); el nodo 0 es la entrada principal */
   nodos: [
-    [380, 448, "la entrada principal"], [440, 565, "el paso entre la nave de lámina y la cafetería"], [440, 672, "la orilla norte de la plaza"],
-    [372, 770, "el centro de la plaza"], [468, 840, "la esquina sureste de la plaza"], [468, 940, "el pasillo oriente"],
+    [380, 448, "la entrada principal"], [440, 565, "el paso entre {e1} y {e3}"], [440, 672, "la orilla norte de la plaza cívica"],
+    [372, 770, "el centro de la plaza cívica"], [468, 840, "la esquina sureste de la plaza cívica"], [468, 940, "el pasillo oriente"],
     [468, 1048, "el pasillo oriente"], [468, 1180, "el pasillo oriente"], [468, 1318, "el final del pasillo oriente"],
-    [330, 885, "la orilla sur de la plaza"], [300, 1040, "el pasillo entre el edificio poniente y el domo"], [410, 1040, "el cruce junto al domo"],
-    [410, 1180, "el costado del domo"], [410, 1290, "el frente del edificio blanco"], [420, 1450, "el campo"],
-    [300, 668, "el frente de la nave de lámina"], [230, 885, "la orilla de la cancha"], [150, 950, "el andador poniente"], [150, 1040, "el andador poniente"],
+    [330, 885, "la orilla sur de la plaza cívica"], [300, 1040, "el pasillo entre {e5} y {e9}"], [410, 1040, "el cruce junto a {e9}"],
+    [410, 1180, "el costado de {e9}"], [410, 1290, "el frente de {e11}"], [420, 1450, "el campo"],
+    [300, 668, "el frente de {e1}"], [230, 885, "el paso entre {e13} y {e5}"], [150, 950, "el andador poniente"], [150, 1040, "el andador poniente"],
+    [150, 690, "el andador poniente"],
   ].map((n) => { const p = W(n[0], n[1]); return { x: p[0], y: p[1], n: n[2] }; }),
-  andadores: [[0, 1], [1, 2], [2, 15], [2, 3], [15, 3], [3, 4], [2, 4], [3, 9], [9, 4], [4, 5], [5, 6], [6, 7], [7, 8], [9, 16], [16, 15], [16, 17], [17, 18], [18, 10], [10, 11], [11, 6], [11, 12], [12, 13], [13, 8], [13, 14]],
+  andadores: [[0, 1], [1, 2], [2, 15], [2, 3], [15, 3], [3, 4], [2, 4], [3, 9], [9, 4], [4, 5], [5, 6], [6, 7], [7, 8], [9, 16], [16, 17], [17, 19], [19, 15], [17, 18], [18, 10], [10, 11], [11, 6], [11, 12], [12, 13], [13, 8], [13, 14]],
 };
 const ENTRADA = CAMPUS.nodos[0];
+
+/* ---------- distribución oficial de aulas (CONALEP Q. Roo, periodo 1.2526) ----------
+   Cada edificio del plano con sus secciones; las medidas son fracciones del edificio (x0, y0, x1, y1), como en el plano.
+   fp = edificio de la vista satelital donde va (se puede cambiar desde el mapa). Los números de aula son los del plano. */
+const OFICIAL = {
+  A: { n: "Edificio A", sub: "Oficinas", fp: "e1", s: [["a1", "Aula 1", "aula", 0, 0, 0.22, 0.5], ["aauto", "Taller de autoaprendizaje", "taller", 0.22, 0, 0.46, 0.5], ["aadm", "Administración y caja", "oficina", 0.5, 0, 1, 0.5], ["aesc", "Servicios escolares", "oficina", 0, 0.5, 0.46, 1], ["aform", "Formación técnica", "oficina", 0.5, 0.5, 1, 0.667], ["adir", "Dirección", "oficina", 0.5, 0.667, 1, 0.834], ["acoord", "Coordinación ejecutiva", "oficina", 0.5, 0.834, 1, 1]] },
+  D: { n: "Edificio D", sub: "Aulas", fp: "e4", s: [["d2", "Aula 2", "aula", 0, 0, 0.2, 0.5], ["d3", "Aula 3", "aula", 0.2, 0, 0.4, 0.5], ["d4", "Aula 4", "aula", 0.4, 0, 0.6, 0.5], ["d5", "Aula 5", "aula", 0.6, 0, 0.8, 0.5], ["d6", "Aula 6", "aula", 0.8, 0, 1, 0.5], ["d7", "Aula 7", "aula", 0, 0.5, 0.2, 1], ["d8", "Aula 8", "aula", 0.2, 0.5, 0.4, 1], ["d9", "Aula 9", "aula", 0.4, 0.5, 0.65, 1], ["d10", "Aula 10", "aula", 0.65, 0.5, 0.9, 1]] },
+  C: { n: "Edificio C", sub: "Biblioteca y orientación", fp: "e13", s: [["corient", "Orientación educativa", "oficina", 0, 0, 0.28, 1], ["cpap", "Papelería", "oficina", 0.28, 0, 0.48, 1], ["cbib", "Biblioteca", "biblioteca", 0.48, 0, 0.74, 1], ["csala", "Sala audiovisual", "sala", 0.74, 0, 1, 1]] },
+  B: { n: "Edificio B", sub: "Aulas y talleres", fp: "e5", s: [["b14", "Aula 14", "aula", 0, 0, 0.25, 0.45], ["b13", "Aula 13", "aula", 0.25, 0, 0.5, 0.45], ["b12", "Aula 12", "aula", 0.5, 0, 0.75, 0.45], ["b11", "Aula 11", "aula", 0.75, 0, 1, 0.45], ["btmr", "TMR (mantenimiento y redes)", "taller", 0, 0.45, 0.2, 1], ["bprom", "Promoción y vinculación", "oficina", 0.2, 0.45, 0.4, 1], ["btal", "Talleres y laboratorios", "oficina", 0.45, 0.45, 0.67, 1], ["b21", "Aula 21", "aula", 0.67, 0.45, 0.87, 1], ["bwc", "Baños de hombres", "wc", 0.87, 0.45, 1, 1]] },
+  E: { n: "Edificio E", sub: "Laboratorios", fp: "e6", s: [["equim", "Laboratorio de química", "lab", 0, 0, 0.3, 1], ["eenf", "Laboratorio de enfermería", "lab", 0.3, 0, 0.62, 1], ["ecoord", "Coordinación de enfermería", "oficina", 0.62, 0, 1, 1]] },
+  G: { n: "Edificio G", sub: "Aulas", fp: "e7", s: [["g15", "Aula 15", "aula", 0, 0, 0.25, 1], ["g16", "Aula 16", "aula", 0.25, 0, 0.5, 1], ["g17", "Aula 17", "aula", 0.5, 0, 0.75, 1], ["g18", "Aula 18", "aula", 0.75, 0, 1, 1]] },
+  H: { n: "Edificio H", sub: "Aulas y hotelito", fp: "e8", s: [["hwc", "Baños de mujeres", "wc", 0, 0, 0.15, 1], ["hhotel", "Taller de hospedaje (hotelito)", "taller", 0.15, 0, 0.43, 1], ["h20", "Aula 20", "aula", 0.43, 0, 0.71, 1], ["h19", "Aula 19", "aula", 0.71, 0, 1, 1]] },
+  T: { n: "Transporte ferroviario", sub: "Aulas", fp: "e11", s: [["t23", "Aula 23", "aula", 0, 0, 0.5, 1], ["t22", "Aula 22", "aula", 0.5, 0, 1, 1]] },
+  X: { n: "Taller de autotrónica", sub: "", fp: "e10", s: [["xauto", "Taller de autotrónica", "taller", 0, 0, 1, 1]] },
+  M: { n: "Domo deportivo", sub: "Básquetbol", fp: "e9", s: [["mdomo", "Domo deportivo de básquetbol", "domo", 0, 0, 1, 1]] },
+};
+const SEC_H = { wc: 8, domo: 24 }, SEC_ICO = { aula: "🎓", oficina: "🗂️", taller: "🛠️", lab: "🧪", biblioteca: "📚", sala: "🎬", wc: "🚻", domo: "🏀" };
+/* el inventario numera las aulas dentro de cada edificio (D-AULA 1, AULAG4…); aquí se pasan al número del plano */
+const AULA_LOCAL = { A: ["a1"], B: ["b11", "b12", "b13", "b14"], D: ["d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10"], G: ["g15", "g16", "g17", "g18"], H: ["h19", "h20"] };
+function secOf(area) {
+  const a = norm(area); if (!a) return null;
+  if (/\bBAJA\b|LOCALIZAR|PATIO|EXTENSION|TRANSFERENCIA/.test(a)) return null;
+  let m = a.match(/EDIFI?CI?O\s*([A-H])\s*-?\s*AULA\s*(\d+)/), L = null, n = null;
+  if (m) { L = m[1]; n = +m[2]; } else if ((m = a.match(/^AULA\s*(\d+)\s*EDIFI?CI?O\s*([A-H])\b/))) { L = m[2]; n = +m[1]; } else if ((m = a.match(/^AULA\s*([A-H])\s*(\d+)/))) { L = m[1]; n = +m[2]; }
+  if (L) { const t = AULA_LOCAL[L]; return t && t[n - 1] ? t[n - 1] : null; }
+  const R2 = [[/^BIBLIOTECA/, "cbib"], [/^SALA AUDIOVISUAL/, "csala"], [/^ORIENTACION EDUCATIVA/, "corient"], [/PAPELERIA/, "cpap"],
+    [/^DIRECCION DEL PLANTEL|^SECRETARIA DIRECCION/, "adir"], [/^COORDINACION EJECUTIVA/, "acoord"], [/FORMACION TECNICA/, "aform"], [/SERVICIOS ESCOLARES/, "aesc"], [/AUTOAPRENDIZAJE/, "aauto"],
+    [/SERVICIOS ADMINISTRATIVOS: OFICINA$|RECURSOS FINANCIEROS|^RECURSOS HUMANOS(: OFICINA)?$|SUBJEFATURA DE RECURSOS HUMANOS|^AUXILIAR DE RECURSOS HUMANOS$|SUBJEFATURA DE RECURSOS MATERIALES: OFICINA|^CAJA/, "aadm"],
+    [/PROMOCION Y VINCULACION/, "bprom"], [/TALLERES Y LABORATORIOS/, "btal"], [/MANTENIMIENTO Y REDES/, "btmr"],
+    [/FISICA Y QUIMICA|LABORATORIO DE QUIMICA/, "equim"], [/TECNICAS DE ENFERMERIA|LABORATORIO DE ENFERMERIA/, "eenf"], [/COORDINACION DE ENFERMERIA/, "ecoord"],
+    [/HOSPITALIDAD|HOSPEDAJE|HOTELITO/, "hhotel"], [/AUTOTRONICA/, "xauto"], [/\bDOMO\b/, "mdomo"]];
+  for (const [re, id] of R2) if (re.test(a)) return id;
+  return null;
+}
+const SEC_INDEX = new Map(); for (const [o, B] of Object.entries(OFICIAL)) for (const x of B.s) SEC_INDEX.set(x[0], { o, x });
 
 /* ---------- puntos útiles que el equipo puede agregar ---------- */
 const POI = {
@@ -140,7 +176,8 @@ function dijkstra(src) {
 }
 const nearRect = (r, p) => [clamp(p[0], r.x0, r.x1), clamp(p[1], r.y0, r.y1)];
 /* destino: { rect } o { pt }; origen: punto (GPS) o la entrada */
-function route(from, to) {
+function route(from, to, nm) {
+  nm = nm || ((s) => s.replace(/\{(e\d+)\}/g, (m, id) => (CAMPUS.edificios.find((f) => f.id === id) || {}).n || id));
   const N = CAMPUS.nodos;
   let s = 0, startPt = [ENTRADA.x, ENTRADA.y], startName = "la entrada principal";
   if (from) { let best = 0; for (let i = 1; i < N.length; i++) if (dist(from, [N[i].x, N[i].y]) < dist(from, [N[best].x, N[best].y])) best = i; s = best; startPt = from; startName = "donde estás"; }
@@ -150,7 +187,7 @@ function route(from, to) {
   let t = 0, tc = Infinity; for (let i = 0; i < N.length; i++) { const c = d[i] + 4 * dist([N[i].x, N[i].y], endOf(i)); if (c < tc) { tc = c; t = i; } }
   const ids = []; for (let i = t; i >= 0; i = prev[i]) { ids.unshift(i); if (i === s) break; }
   const pts = [startPt].concat(ids.map((i) => [N[i].x, N[i].y])), end = endOf(t); pts.push(end);
-  const clean = [pts[0]], names = [startName]; ids.forEach((i, k) => { if (dist(clean[clean.length - 1], pts[k + 1]) > 2) { clean.push(pts[k + 1]); names.push(N[i].n); } }); if (dist(clean[clean.length - 1], end) > 1) { clean.push(end); names.push(""); }
+  const clean = [pts[0]], names = [startName]; ids.forEach((i, k) => { if (dist(clean[clean.length - 1], pts[k + 1]) > 2) { clean.push(pts[k + 1]); names.push(nm(N[i].n)); } }); if (dist(clean[clean.length - 1], end) > 1) { clean.push(end); names.push(""); }
   let len = 0; for (let i = 1; i < clean.length; i++) len += dist(clean[i - 1], clean[i]);
   return { pts: clean, names, m: len / UPM, end };
 }
@@ -350,14 +387,20 @@ function mount(el, data, opts) {
 
   function normPlan(p) {
     p = p && typeof p === "object" ? JSON.parse(JSON.stringify(p)) : {};
-    for (const k of ["asg", "room", "names", "fotos", "info"]) if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {};
+    for (const k of ["asg", "room", "names", "fotos", "info", "sec", "bmap"]) if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {};
     if (!p.geo || typeof p.geo !== "object") p.geo = {}; if (!Array.isArray(p.geo.pts)) p.geo.pts = [];
     if (!Array.isArray(p.poi)) p.poi = []; p.poi = p.poi.filter((x) => x && typeof x.x === "number" && typeof x.y === "number");
     return p;
   }
   function savePlan() { fit = geoFit(plan.geo.pts); if (opts.onPlan) { try { opts.onPlan(JSON.parse(JSON.stringify(plan))); } catch (e) {} } }
   const fpById = new Map(CAMPUS.edificios.map((f) => [f.id, f]));
-  const fpName = (id) => (plan.names[id] || (fpById.get(id) || {}).n || id);
+  const offFp = (o) => (plan.bmap && Object.prototype.hasOwnProperty.call(plan.bmap, o) ? plan.bmap[o] : OFICIAL[o].fp);
+  const offAt = (fid) => { for (const o in OFICIAL) if (offFp(o) === fid) return o; return null; };
+  const fpName = (id) => { if (plan.names[id]) return plan.names[id]; const o = offAt(id); return o ? OFICIAL[o].n : (fpById.get(id) || {}).n || id; };
+  const fpSub = (id) => { const o = offAt(id); return o ? OFICIAL[o].sub : ""; };
+  const nodeName = (s) => s.replace(/\{(e\d+)\}/g, (m, id) => fpName(id));
+  const routeN = (a, b) => route(a, b, nodeName);
+  const linkOf = (k) => (Object.prototype.hasOwnProperty.call(plan.sec, k) ? plan.sec[k] : secOf(k) || null);
   const info = (k) => plan.info[k] || {};
   const pisoTxt = (k) => (info(k).p === 1 ? "planta alta" : "planta baja");
   function toast(t) { toastEl.textContent = t; toastEl.hidden = false; clearTimeout(toastEl._h); toastEl._h = setTimeout(() => { toastEl.hidden = true; }, 2600); }
@@ -381,11 +424,25 @@ function mount(el, data, opts) {
     }
     for (const r of rooms.values()) r.floor = info(r.key).p === 1 ? 1 : 0;
     const zFp = {}; for (const [fid, zs] of Object.entries(plan.asg)) if (fpById.has(fid) && Array.isArray(zs)) for (const z of zs) zFp[z] = fid;
-    const fps = CAMPUS.edificios.map((f) => ({ id: f.id, f, rooms: [], n: 0, si: 0, no: 0, zonas: new Set(), up: false })), fpMap = new Map(fps.map((x) => [x.id, x]));
+    const fps = CAMPUS.edificios.map((f) => ({ id: f.id, f, rooms: [], secs: [], extra: [], areas: [], n: 0, si: 0, no: 0, zonas: new Set(), up: false, off: offAt(f.id) })), fpMap = new Map(fps.map((x) => [x.id, x]));
+    /* secciones del plano oficial dentro de cada edificio */
+    const secs = new Map();
+    for (const b of fps) {
+      if (!b.off) continue; const fr = b.f.r, Wd = fr.x1 - fr.x0 - IPAD * 2, Dd = fr.y1 - fr.y0 - IPAD * 2, port = Dd > Wd * 1.15;
+      for (const [sid, name, kind, a0, b0, a1, b1] of OFICIAL[b.off].s) {
+        const [fx0, fy0, fx1, fy1] = port ? [b0, a0, b1, a1] : [a0, b0, a1, b1];
+        const x0 = fr.x0 + IPAD + fx0 * Wd + (fx0 > 0 ? IGAP / 2 : 0), x1 = fr.x0 + IPAD + fx1 * Wd - (fx1 < 1 ? IGAP / 2 : 0), y0 = fr.y0 + IPAD + fy0 * Dd + (fy0 > 0 ? IGAP / 2 : 0), y1 = fr.y0 + IPAD + fy1 * Dd - (fy1 < 1 ? IGAP / 2 : 0);
+        const P = { key: "s:" + sid, sid, name, kind, isSec: true, fp: b, n: 0, si: 0, no: 0, baja: 0, ppl: new Map(), areas: [], floor: 0, box: { x0, y0, x1, y1, z0: PLATE, z1: PLATE + (SEC_H[kind] || 12) } };
+        b.secs.push(P); secs.set(sid, P);
+      }
+    }
     const stage = new Map();
     for (const r of rooms.values()) {
-      const fid = (plan.room[r.key] && fpMap.has(plan.room[r.key]) && plan.room[r.key]) || zFp[r.z] || null;
-      if (fid) { const b = fpMap.get(fid); b.rooms.push(r); b.n += r.n; b.si += r.si; b.no += r.no; b.zonas.add(r.z); r.fp = b; r.st = null; }
+      const ln = linkOf(r.key);
+      if (ln && secs.has(ln)) { const P = secs.get(ln), b = P.fp; P.areas.push(r); P.n += r.n; P.si += r.si; P.no += r.no; P.baja += r.baja; for (const [p, c] of r.ppl) P.ppl.set(p, (P.ppl.get(p) || 0) + c); r.secP = P; r.fp = b; r.st = null; r.box = P.box; r.floor = 0; b.areas.push(r); b.n += r.n; b.si += r.si; b.no += r.no; continue; }
+      r.secP = null;
+      const fid = (ln && ln.startsWith("f:") && fpMap.has(ln.slice(2)) && ln.slice(2)) || (plan.room[r.key] && fpMap.has(plan.room[r.key]) && plan.room[r.key]) || zFp[r.z] || null;
+      if (fid) { const b = fpMap.get(fid); b.areas.push(r); if (b.off) { b.extra.push(r); r.box = { x0: b.f.r.x0, y0: b.f.r.y0, x1: b.f.r.x1, y1: b.f.r.y1, z0: 0, z1: PLATE }; r.floor = 0; } else b.rooms.push(r); b.n += r.n; b.si += r.si; b.no += r.no; b.zonas.add(r.z); r.fp = b; r.st = null; }
       else { let b = stage.get(r.z); if (!b) stage.set(r.z, (b = { z: r.z, name: zonaNombre(r.z), rooms: [], n: 0 })); b.rooms.push(r); b.n += r.n; r.fp = null; r.st = b; r.floor = 0; }
     }
     /* salones dentro del edificio real; si hay planta alta, se apila arriba */
@@ -409,7 +466,7 @@ function mount(el, data, opts) {
     const byTok = new Map(); for (const it of d.items) byTok.set(it.k, it);
     const zonas = new Map(); for (const r of rooms.values()) { let z = zonas.get(r.z); if (!z) zonas.set(r.z, (z = { z: r.z, name: zonaNombre(r.z), n: 0, rooms: 0 })); z.n += r.n; z.rooms++; }
     const anyUp = fps.some((b) => b.up); floorsSeg.hidden = !anyUp; if (!anyUp) st.floor = "all";
-    return { rooms, fps, fpMap, stage: sl, max, people, byTok, d, zonas, zFp, stageBox: sl.length ? { x0: lot.x0, y0: lot.y1 + 80, x1: lot.x0 + maxW, y1: y + rowD + 20 } : null };
+    return { rooms, secs, fps, fpMap, stage: sl, max, people, byTok, d, zonas, zFp, stageBox: sl.length ? { x0: lot.x0, y0: lot.y1 + 80, x1: lot.x0 + maxW, y1: y + rowD + 20 } : null };
   }
   function bboxPts(P) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of P) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return { x0: a, y0: b, x1: c, y1: d }; }
   const lotBox = bboxPts(CAMPUS.lote);
@@ -453,6 +510,7 @@ function mount(el, data, opts) {
 
   /* ---------- color ---------- */
   function colorOf(r) {
+    if (!r.n && r.isSec) return st.mode === "cant" ? hex("#3d5a5c") : hex("#7a8985");
     if (st.mode === "cant") return mix(C_LOW, C_HI, Math.log2(1 + r.n) / Math.log2(1 + M.max));
     if (st.mode === "baja") return r.baja ? mix(hex("#7f7a63"), C_BAJA, Math.min(1, (r.baja / r.n) * 1.4)) : hex("#4b6b66");
     if (!r.n) return C_PEND;
@@ -493,11 +551,11 @@ function mount(el, data, opts) {
   function drawRooms(list, K, labels, pins) {
     const rs = list.slice().sort((a, c) => (a.box.z0 - c.box.z0) || (proj(...ctr(a.box), 0, K)[2] - proj(...ctr(c.box), 0, K)[2]));
     for (const r of rs) {
-      const vis = floorVis(r), on = st.sel === r, hl = st.hl.has(r.key), col = colorOf(r);
+      const vis = floorVis(r), on = st.sel === r, hl = st.hl.has(r.key) || (r.isSec && r.areas.some((a) => st.hl.has(a.key))), col = colorOf(r);
       if (!vis) { ctx.globalAlpha = 0.14; box(r.box, col, K, null); ctx.globalAlpha = 1; continue; }
-      const top = box(r.box, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : null);
+      const top = box(r.box, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : null);
       const w = bboxW(top), cx = (top[0][0] + top[2][0]) / 2, cy = (top[0][1] + top[2][1]) / 2;
-      if (w > 42) labels.push([cx, cy, corto(r.name), w, 1]);
+      if (w > (r.isSec ? 30 : 42)) labels.push([cx, cy, r.isSec ? r.name : corto(r.name), w, 1]);
       if (w > 30) pins.push([r, cx, cy, w]);
     }
   }
@@ -557,7 +615,12 @@ function mount(el, data, opts) {
       }
       if (kind === "fp") {
         const f = b.f, on = st.selB === f.id, roof = hex(f.c), dest = (st.route && st.route.fp === f.id) || (st.tour && st.tour.fps.includes(f.id));
-        if (!b.rooms.length) {
+        if (b.secs.length) {
+          box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: PLATE }, mix(roof, [20, 40, 36], 0.45), K, { kind: "fp", b }, on || dest ? "#ffffff" : "rgba(120,230,190,.45)");
+          drawRooms(b.secs, K, labels, pins);
+          const fr = proj((f.r.x0 + f.r.x1) / 2, f.r.y1, 0, K), bk = proj((f.r.x0 + f.r.x1) / 2, f.r.y0, 0, K), front = fr[2] >= bk[2] ? fr : bk;
+          labels.push([front[0], front[1] + (front === fr ? 13 : -9), fpName(f.id) + (fpSub(f.id) && cam.scale >= 0.9 ? " · " + fpSub(f.id) : ""), 0, 2]);
+        } else if (!b.rooms.length) {
           box({ x0: f.r.x0, y0: f.r.y0, x1: f.r.x1, y1: f.r.y1, z0: 0, z1: f.h }, mix(roof, [40, 50, 50], 0.25), K, { kind: "fp", b }, on || dest ? "#ffffff" : "rgba(3,14,12,.7)");
           const c = proj(...ctr(f.r), f.h, K); labels.push([c[0], c[1], fpName(f.id), 0, 3]);
         } else {
@@ -662,6 +725,7 @@ function mount(el, data, opts) {
   function reopen(o) {
     const keep = { keep: true };
     if (o.kind === "room") { const r = M.rooms.get(o.key); if (r) return openRoom(r, false, keep); }
+    if (o.kind === "sec") { const P = M.secs.get(o.sid); if (P) return openSec(P, false, keep); }
     if (o.kind === "fp") return openFp(o.id, false, keep);
     if (o.kind === "dir") return openDir(keep);
     if (o.kind === "poi") { const p = plan.poi.find((x) => x.id === o.id); if (p) return openPoi(p, keep); }
@@ -669,12 +733,48 @@ function mount(el, data, opts) {
     if (o.kind === "tour") return openTour(keep);
     closeCard();
   }
-  const where = (r) => (r.fp ? fpName(r.fp.id) + (r.fp.up ? " · " + pisoTxt(r.key) : "") : "Por ubicar · " + zonaNombre(r.z));
+  const where = (r) => (r.secP ? `${r.secP.name} · ${fpName(r.fp.id)}` : r.fp ? fpName(r.fp.id) + (r.fp.up ? " · " + pisoTxt(r.key) : "") : "Por ubicar · " + zonaNombre(r.z));
   const fpOptions = (cur) => `<option value="">— Sin edificio (por ubicar) —</option>` + CAMPUS.edificios.map((f) => `<option value="${f.id}"${cur === f.id ? " selected" : ""}>${esc(fpName(f.id))}</option>`).join("");
   const photoStrip = (bid, label) => { const fotos = plan.fotos[bid] || []; return `<div class="mpx-ph">${opts.fotoPut ? `<button type="button" data-a="foto" data-bid="${bid}">+ Agregar foto</button>` : ""}${fotos.slice().reverse().map((p) => `<button type="button" class="th" data-ph="${esc(p.id)}" data-bid="${bid}"><img alt="Foto de ${esc(label)}" data-src="${esc(p.id)}" data-bid="${bid}"></button>`).join("")}</div>`; };
 
+  function openSec(P, fly2, opt) {
+    st.sel = P; st.selB = null; st.selP = null; need();
+    if (fly2 !== false) { const m = ctr(P.box); lookAt(m[0], m[1], P.box.z1, Math.max(cam.scale, 3.2)); }
+    const inf = info(P.key), ppl = [...P.ppl.entries()].sort((a, b) => b[1] - a[1]), pct = P.n ? Math.round(((P.si + P.no) / P.n) * 100) : 0;
+    show("sec", head(`${SEC_ICO[P.kind] || "📍"} ${P.name}`, `${esc(fpName(P.fp.id))}${fpSub(P.fp.id) ? " · " + esc(fpSub(P.fp.id)) : ""}${P.n ? ` · ${nf(P.n)} artículos · ${pct}% revisado` : ""}`) + `
+      ${P.n ? `<div class="mpx-st"><span class="ok">${nf(P.si)} presentes</span>${P.no ? `<span class="no">${nf(P.no)} no están</span>` : ""}<span>${nf(P.n - P.si - P.no)} sin revisar</span>${inf.p === 1 ? `<span class="up">Planta alta</span>` : ""}</div>` : ""}
+      <div class="mpx-bd">${inf.ref ? `<div class="ref">📍 ${esc(inf.ref)}</div>` : ""}
+        <h4>Fotos</h4>${photoStrip(rid(P.key), P.name)}
+        <h4>Áreas del inventario aquí</h4>${P.areas.length ? P.areas.slice().sort((a, c) => c.n - a.n).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("") : `<p style="font-size:13px;color:rgba(200,235,222,.72)">Ninguna todavía. Si un área del inventario está aquí, ábrela y en «Editar lugar» elige ${esc(P.name)}.</p>`}
+        ${ppl.length ? `<h4>Resguardantes</h4>${ppl.slice(0, 20).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}` : ""}</div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="sedit">${IC.edit}Referencia</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { sid: P.sid } }, opt || {}));
+    card.dataset.sid = P.sid; loadThumbs();
+  }
+  function secEdit(P) {
+    const inf = info(P.key);
+    show("sedit", head("Referencia de " + P.name, esc(fpName(P.fp.id))) + `<div class="mpx-bd">
+      <h4>Planta</h4><div class="seg2" role="group" aria-label="Planta"><button type="button" data-p="0" aria-pressed="${inf.p === 1 ? "false" : "true"}">Planta baja</button><button type="button" data-p="1" aria-pressed="${inf.p === 1 ? "true" : "false"}">Planta alta</button></div>
+      <label class="fld"><span>Cómo encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: entrando al edificio, la tercera puerta a la derecha">${esc(inf.ref || "")}</textarea></label></div>
+      <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="ssave">Guardar</button></div>`, { push: true, state: { sid: P.sid } });
+    card.dataset.sid = P.sid;
+  }
+  function secSave() {
+    const sid = card.dataset.sid, k = "s:" + sid, ref = card.querySelector('[data-v="ref"]').value.trim().slice(0, 220), p = card.querySelector("[data-p][aria-pressed=true]").dataset.p === "1" ? 1 : 0;
+    const o = Object.assign({}, info(k)); if (ref) o.ref = ref; else delete o.ref; if (p) o.p = 1; else delete o.p;
+    if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
+    savePlan(); rebuild(); toast("Guardado"); st.stack.pop(); const P = M.secs.get(sid); if (P) openSec(P, false, { keep: true });
+  }
+  const placeOptions = (r) => {
+    const cur = Object.prototype.hasOwnProperty.call(plan.sec, r.key) ? plan.sec[r.key] : "auto", auto = secOf(r.key), autoTxt = auto && SEC_INDEX.get(auto) ? SEC_INDEX.get(auto).x[1] + " · " + OFICIAL[SEC_INDEX.get(auto).o].n : "por su nombre no se reconoce";
+    let h = `<option value="auto"${cur === "auto" ? " selected" : ""}>Automático (${esc(autoTxt)})</option><option value=""${cur === "" ? " selected" : ""}>— Por ubicar —</option>`;
+    for (const b of M.fps) {
+      if (b.off) h += `<optgroup label="${esc(fpName(b.id))}${fpSub(b.id) ? " · " + esc(fpSub(b.id)) : ""}">` + b.secs.map((P) => `<option value="${P.sid}"${cur === P.sid ? " selected" : ""}>${esc(P.name)}</option>`).join("") + `<option value="f:${b.id}"${cur === "f:" + b.id ? " selected" : ""}>${esc(fpName(b.id))} (sin salón específico)</option></optgroup>`;
+      else h += `<option value="f:${b.id}"${cur === "f:" + b.id ? " selected" : ""}>${esc(fpName(b.id))}</option>`;
+    }
+    return h;
+  };
   function openRoom(r, fly2, opt) {
-    st.sel = r; st.selB = null; st.selP = null; if (st.floor !== "all" && String(r.floor) !== st.floor) setFloor("all"); need();
+    st.sel = r.secP || r; st.selB = null; st.selP = null; if (st.floor !== "all" && String(r.floor) !== st.floor) setFloor("all"); need();
     if (fly2 !== false && r.box) { const m = ctr(r.box); lookAt(m[0], m[1], r.box.z1, Math.max(cam.scale, r.fp ? 3 : 2.2)); }
     const ppl = [...r.ppl.entries()].sort((a, b) => b[1] - a[1]), inf = info(r.key);
     const grp = new Map(); for (const it of r.items) { const k = (it.ds || "Sin descripción").trim(); let g = grp.get(k); if (!g) grp.set(k, (g = { ds: k, n: 0, first: it })); g.n++; }
@@ -685,13 +785,13 @@ function mount(el, data, opts) {
         <h4>Fotos del lugar</h4>${photoStrip(rid(r.key), r.name)}
         <h4>Resguardantes en este lugar</h4>${ppl.slice(0, 30).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}${ppl.length > 30 ? `<h4>y ${ppl.length - 30} más…</h4>` : ""}
         <h4>Artículos${grp.size > gl.length ? " (los " + gl.length + " más numerosos)" : ""}</h4>${gl.map((g) => `<button type="button" class="it" data-it="${esc(g.first.k)}"><span>${esc(g.ds)}</span><small>${g.n > 1 ? "× " + nf(g.n) : "Mb. " + esc(g.first.mb || "")}</small></button>`).join("")}</div>
-      <div class="mpx-act">${r.fp ? `<button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>` : ""}<button type="button" class="sec" data-a="redit">${IC.edit}Editar lugar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button><button type="button" class="sec" data-a="area">Abrir el área</button></div>`, Object.assign({ state: { key: r.key } }, opt || {}));
+      <div class="mpx-act">${r.fp ? `<button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>` : ""}${r.secP ? `<button type="button" class="sec" data-sec="${r.secP.sid}">${SEC_ICO[r.secP.kind] || ""} ${esc(r.secP.name)}</button>` : ""}<button type="button" class="sec" data-a="redit">${IC.edit}Editar lugar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button><button type="button" class="sec" data-a="area">Abrir el área</button></div>`, Object.assign({ state: { key: r.key } }, opt || {}));
     card.dataset.key = r.key; loadThumbs();
   }
   function roomEdit(r) {
     const inf = info(r.key);
     show("redit", head("Editar lugar", esc(r.name), true) + `<div class="mpx-bd">
-      <label class="fld"><span>¿En qué edificio está?</span><select data-v="fp">${fpOptions(r.fp ? r.fp.id : "")}</select></label>
+      <label class="fld"><span>¿En qué lugar del plano está?</span><select data-v="fp">${placeOptions(r)}</select></label>
       <h4>Planta</h4><div class="seg2" role="group" aria-label="Planta"><button type="button" data-p="0" aria-pressed="${inf.p === 1 ? "false" : "true"}">Planta baja</button><button type="button" data-p="1" aria-pressed="${inf.p === 1 ? "true" : "false"}">Planta alta</button></div>
       <label class="fld"><span>Referencia para encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: segunda puerta a la izquierda, junto a las escaleras; puerta azul">${esc(inf.ref || "")}</textarea></label></div>
       <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="rsave">Guardar</button></div>`, { push: true, state: { key: r.key } });
@@ -699,7 +799,7 @@ function mount(el, data, opts) {
   }
   function roomSave() {
     const k = card.dataset.key, fp = card.querySelector('[data-v="fp"]').value, ref = card.querySelector('[data-v="ref"]').value.trim().slice(0, 220), p = card.querySelector("[data-p][aria-pressed=true]").dataset.p === "1" ? 1 : 0;
-    if (fp) plan.room[k] = fp; else delete plan.room[k];
+    if (fp === "auto") delete plan.sec[k]; else plan.sec[k] = fp; delete plan.room[k];
     const o = Object.assign({}, info(k)); if (ref) o.ref = ref; else delete o.ref; if (p) o.p = 1; else delete o.p;
     if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
     savePlan(); rebuild(); updHint(); toast("Lugar guardado"); st.stack.pop(); const r = M.rooms.get(k); if (r) openRoom(r, true, { keep: true });
@@ -711,23 +811,29 @@ function mount(el, data, opts) {
     const f = b.f, pct = b.n ? Math.round(((b.si + b.no) / b.n) * 100) : 0;
     if (!editing) {
       const list = (fl) => b.rooms.filter((r) => r.floor === fl).sort((a, c) => a.name.localeCompare(c.name, "es")).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}${info(r.key).ref ? `<small>${esc(info(r.key).ref)}</small>` : ""}</span><small>${nf(r.n)}</small></button>`).join("");
-      show("fp", head(fpName(id), b.rooms.length ? `${nf(b.n)} artículos en ${nf(b.rooms.length)} lugar${b.rooms.length === 1 ? "" : "es"}${b.up ? " · 2 plantas" : ""} · ${pct}% revisado` : "Todavía no dices qué hay aquí") + `
+      const secList = b.secs.map((P) => `<button type="button" class="it" data-sec="${P.sid}"><span class="ico">${SEC_ICO[P.kind] || "📍"}</span><span>${esc(P.name)}${info(P.key).ref ? `<small>${esc(info(P.key).ref)}</small>` : P.areas.length ? `<small>${esc(P.areas.map((a) => a.name).slice(0, 2).join(", "))}${P.areas.length > 2 ? "…" : ""}</small>` : ""}</span><small>${P.n ? nf(P.n) : ""}</small></button>`).join("");
+      const extra = b.extra.map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("");
+      show("fp", head(fpName(id) + (fpSub(id) ? " · " + fpSub(id) : ""), b.areas.length ? `${nf(b.n)} artículos en ${nf(b.areas.length)} área${b.areas.length === 1 ? "" : "s"}${b.up ? " · 2 plantas" : ""} · ${pct}% revisado` : b.secs.length ? `${b.secs.length} secciones del plano` : "Todavía no dices qué hay aquí") + `
         <div class="mpx-bd">${b.n ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}<h4>Fotos del edificio</h4>${photoStrip(id, fpName(id))}
-          ${b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
-        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.rooms.length ? "Qué hay aquí" : "Decir qué hay aquí"}</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
+          ${b.secs.length ? `<h4>Salones y secciones</h4>${secList}${extra ? `<h4>Otras áreas en este edificio</h4>${extra}` : ""}` : b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
+        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
       card.dataset.fp = id; loadThumbs();
       const m = ctr(f.r); lookAt(m[0], m[1], 0, Math.max(cam.scale, 2.2));
     } else {
       const all = [...M.zonas.values()].sort((a, c) => zonaOrden(a.z) - zonaOrden(c.z)), mine = new Set(plan.asg[id] || []);
-      show("fpedit", head("¿Qué hay en este edificio?", esc((fpById.get(id) || {}).n || ""), true) + `
-        <div class="mpx-bd"><label class="fld"><span>Nombre del edificio</span><input type="text" maxlength="40" data-fpname value="${esc(plan.names[id] || "")}" placeholder="${esc(f.n)}"></label>
-          <h4>Marca lo que está aquí</h4>${all.map((z) => { const other = M.zFp[z.z] && M.zFp[z.z] !== id ? M.zFp[z.z] : ""; return `<label class="it"><input type="checkbox" data-z="${esc(z.z)}"${mine.has(z.z) ? " checked" : ""}><span>${esc(z.name)}${other ? `<small>ahora en ${esc(fpName(other))}</small>` : ""}</span><small>${nf(z.n)}</small></label>`; }).join("")}</div>
+      const cur = offAt(id);
+      show("fpedit", head("Editar edificio", esc((fpById.get(id) || {}).n || ""), true) + `
+        <div class="mpx-bd"><label class="fld"><span>¿Qué edificio del plano oficial es?</span><select data-v="off"><option value="">Ninguno (no está en el plano)</option>${Object.entries(OFICIAL).map(([o, B]) => `<option value="${o}"${cur === o ? " selected" : ""}>${esc(B.n)}${B.sub ? " · " + esc(B.sub) : ""}${offFp(o) && offFp(o) !== id ? " (ahora en otro)" : ""}</option>`).join("")}</select></label>
+          <label class="fld"><span>Nombre que se muestra (opcional)</span><input type="text" maxlength="40" data-fpname value="${esc(plan.names[id] || "")}" placeholder="${esc(cur ? OFICIAL[cur].n : f.n)}"></label>
+          <h4>${cur ? "Además, grupos de áreas sin salón específico" : "Marca lo que está aquí"}</h4>${all.map((z) => { const other = M.zFp[z.z] && M.zFp[z.z] !== id ? M.zFp[z.z] : ""; return `<label class="it"><input type="checkbox" data-z="${esc(z.z)}"${mine.has(z.z) ? " checked" : ""}><span>${esc(z.name)}${other ? `<small>ahora en ${esc(fpName(other))}</small>` : ""}</span><small>${nf(z.n)}</small></label>`; }).join("")}</div>
         <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="fpsave">Guardar</button></div>`, { push: true, state: { id } });
       card.dataset.fp = id;
     }
   }
   function saveFp(id) {
     const name = (card.querySelector("[data-fpname]") || {}).value || "", zs = [...card.querySelectorAll("[data-z]")].filter((x) => x.checked).map((x) => x.dataset.z);
+    const offSel = (card.querySelector('[data-v="off"]') || {}).value || "", curOff = offAt(id);
+    if (offSel !== (curOff || "")) { if (curOff) plan.bmap[curOff] = ""; if (offSel) plan.bmap[offSel] = id; }
     for (const k of Object.keys(plan.asg)) plan.asg[k] = (plan.asg[k] || []).filter((z) => !zs.includes(z));
     plan.asg[id] = zs; for (const k of Object.keys(plan.asg)) if (!plan.asg[k].length) delete plan.asg[k];
     const nm = name.trim().slice(0, 40); if (nm) plan.names[id] = nm; else delete plan.names[id];
@@ -758,9 +864,9 @@ function mount(el, data, opts) {
   /* ---------- directorio de lugares ---------- */
   function openDir(opt) {
     st.route = null; st.tour = null;
-    const fps = M.fps.filter((b) => b.rooms.length).sort((a, b) => fpName(a.id).localeCompare(fpName(b.id), "es", { numeric: true }));
-    const empty = M.fps.filter((b) => !b.rooms.length);
-    const rows = fps.map((b) => { const pct = b.n ? Math.round(((b.si + b.no) / b.n) * 100) : 0; return `<button type="button" class="bh" data-fp="${b.id}"><span class="ico" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(120,230,190,.12)">🏫</span><b>${esc(fpName(b.id))}</b><small>${nf(b.rooms.length)} lugar${b.rooms.length === 1 ? "" : "es"} · ${pct}%</small></button>` + b.rooms.slice().sort((a, c) => a.name.localeCompare(c.name, "es")).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}<small>${b.up ? pisoTxt(r.key) : ""}${b.up && info(r.key).ref ? " · " : ""}${esc(info(r.key).ref || "")}</small></span><small>${nf(r.n)}</small></button>`).join(""); }).join("");
+    const fps = M.fps.filter((b) => b.secs.length || b.rooms.length).sort((a, b) => fpName(a.id).localeCompare(fpName(b.id), "es", { numeric: true }));
+    const empty = M.fps.filter((b) => !b.secs.length && !b.rooms.length);
+    const rows = fps.map((b) => { const pct = b.n ? Math.round(((b.si + b.no) / b.n) * 100) : 0; return `<button type="button" class="bh" data-fp="${b.id}"><span class="ico" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(120,230,190,.12)">🏫</span><b>${esc(fpName(b.id))}${fpSub(b.id) ? ` <small>${esc(fpSub(b.id))}</small>` : ""}</b><small>${b.n ? pct + "% revisado" : ""}</small></button>` + b.secs.map((P) => `<button type="button" class="it" data-sec="${P.sid}"><span class="ico">${SEC_ICO[P.kind] || "📍"}</span><span>${esc(P.name)}<small>${esc(info(P.key).ref || P.areas.map((a) => a.name).slice(0, 2).join(", "))}</small></span><small>${P.n ? nf(P.n) : ""}</small></button>`).join("") + b.extra.map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("") + b.rooms.slice().sort((a, c) => a.name.localeCompare(c.name, "es")).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}<small>${b.up ? pisoTxt(r.key) : ""}${b.up && info(r.key).ref ? " · " : ""}${esc(info(r.key).ref || "")}</small></span><small>${nf(r.n)}</small></button>`).join(""); }).join("");
     const pois = plan.poi.slice().sort((a, b) => (a.t + a.n).localeCompare(b.t + b.n, "es")).map((p) => { const ty = POI[p.t] || POI.otro; return `<button type="button" class="it" data-poi="${esc(p.id)}"><span class="ico">${ty.e}</span><span>${esc(p.n || ty.n)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span></button>`; }).join("");
     const stg = M.stage.map((b) => `<button type="button" class="it" data-stage="${esc(b.z)}"><em style="background:#f1c04b"></em><span>${esc(b.name)}</span><small>${nf(b.rooms.length)} lugares</small></button>`).join("");
     show("dir", head("Lugares del plantel", `${nf(M.rooms.size)} áreas · ${nf(fps.length)} edificios con contenido`) + `<div class="mpx-bd">
@@ -774,13 +880,14 @@ function mount(el, data, opts) {
   /* ---------- cómo llegar ---------- */
   function goTo(kind, key) {
     let target, name, extra = [], fpid = null, center;
-    if (kind === "room") { const r = M.rooms.get(key); if (!r || !r.fp) return; fpid = r.fp.id; target = { rect: r.fp.f.r }; name = r.name; center = ctr(r.box); if (r.fp.up && info(r.key).p === 1) extra.push("Sube a la planta alta."); if (info(r.key).ref) extra.push("Referencia: " + info(r.key).ref); }
+    if (kind === "sec") { const P = M.secs.get(key); if (!P) return; fpid = P.fp.id; target = { rect: P.fp.f.r }; name = P.name; center = ctr(P.box); extra.push(`Está en ${fpName(P.fp.id)}.`); if (info(P.key).p === 1) extra.push("Sube a la planta alta."); if (info(P.key).ref) extra.push("Referencia: " + info(P.key).ref); }
+    else if (kind === "room") { const r = M.rooms.get(key); if (!r || !r.fp) return; fpid = r.fp.id; target = { rect: r.fp.f.r }; name = r.name; center = ctr(r.box); if (r.secP) { extra.push(`Está en ${r.secP.name}, ${fpName(r.fp.id)}.`); if (info(r.secP.key).ref) extra.push("Referencia: " + info(r.secP.key).ref); } if ((r.fp.up || r.secP) && info(r.key).p === 1) extra.push("Sube a la planta alta."); if (info(r.key).ref) extra.push("Referencia: " + info(r.key).ref); }
     else if (kind === "fp") { const b = M.fpMap.get(key); if (!b) return; fpid = key; target = { rect: b.f.r }; name = fpName(key); center = ctr(b.f.r); }
     else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return; target = { pt: [p.x, p.y] }; name = p.n || (POI[p.t] || POI.otro).n; center = [p.x, p.y]; if (p.nota) extra.push(p.nota); }
     else return;
     const from = st.me && fit ? [st.me.x, st.me.y] : null;
     const Name = name.charAt(0).toUpperCase() + name.slice(1);
-    const r = route(from, target); r.fp = fpid; r.fromMe = !!from; st.route = r; st.tour = null;
+    const r = routeN(from, target); r.fp = fpid; r.fromMe = !!from; st.route = r; st.tour = null;
     st.dest = { kind, key, target, name: Name, center, extra, fpid };
     const steps = (st.steps = indicaciones(r, Name, center, extra));
     const mins = Math.max(1, Math.round(r.m / 1.2 / 60));
@@ -838,7 +945,7 @@ function mount(el, data, opts) {
     if (st.me) navRoute(true); else navCard("Buscando tu ubicación…");
   }
   function navRoute(first) {
-    const d = st.dest, r = route([st.me.x, st.me.y], d.target); r.fp = d.fpid; r.fromMe = true; st.route = r;
+    const d = st.dest, r = routeN([st.me.x, st.me.y], d.target); r.fp = d.fpid; r.fromMe = true; st.route = r;
     st.steps = indicaciones(r, d.name, d.center, d.extra); st.nav.k = 1; st.nav.said = 0; st.nav.off = 0;
     speak((first ? "" : "Recalculando. ") + st.steps[0].t); navCard();
   }
@@ -904,14 +1011,14 @@ function mount(el, data, opts) {
 
   /* ruta de revisión: edificios con artículos sin revisar, en el orden más corto desde la entrada */
   function openTour(opt) {
-    const pend = M.fps.filter((b) => b.rooms.some((r) => r.n - r.si - r.no > 0));
+    const pend = M.fps.filter((b) => b.areas.some((r) => r.n - r.si - r.no > 0));
     if (!pend.length) { show("tour", head("Ruta de revisión", "No hay pendientes en los edificios ubicados", true) + `<div class="mpx-bd"><p>Todo lo que está ubicado en el mapa ya se revisó. Si faltan áreas, ubícalas primero en sus edificios.</p></div>`, Object.assign({ push: true }, opt || {})); return; }
     const order = [], left = pend.slice(); let cur = null;
     while (left.length) { let bi = 0, bd = Infinity; for (let i = 0; i < left.length; i++) { const r = route(cur, { rect: left[i].f.r }); if (r.m < bd) { bd = r.m; bi = i; } } const b = left.splice(bi, 1)[0]; order.push(b); cur = nearRect(b.f.r, ctr(b.f.r)); cur = route(cur, { rect: b.f.r }).end; }
     let pts = [], total = 0, from = null;
     for (const b of order) { const r = route(from, { rect: b.f.r }); pts = pts.concat(from ? r.pts.slice(1) : r.pts); total += r.m; from = r.end; }
     st.tour = { pts, fps: order.map((b) => b.id) }; st.route = null;
-    const rows = order.map((b, i) => { const p = b.rooms.reduce((s, r) => s + (r.n - r.si - r.no), 0), rr = b.rooms.filter((r) => r.n - r.si - r.no > 0).length; return `<button type="button" class="it" data-fp="${b.id}"><span class="ico" style="background:#2a6fdb;color:#fff;font-weight:800;font-size:13px">${i + 1}</span><span>${esc(fpName(b.id))}<small>${nf(rr)} lugar${rr === 1 ? "" : "es"} con pendientes</small></span><small>${nf(p)} sin revisar</small></button>`; }).join("");
+    const rows = order.map((b, i) => { const p = b.areas.reduce((s, r) => s + (r.n - r.si - r.no), 0), rr = b.areas.filter((r) => r.n - r.si - r.no > 0).length; return `<button type="button" class="it" data-fp="${b.id}"><span class="ico" style="background:#2a6fdb;color:#fff;font-weight:800;font-size:13px">${i + 1}</span><span>${esc(fpName(b.id))}<small>${nf(rr)} lugar${rr === 1 ? "" : "es"} con pendientes</small></span><small>${nf(p)} sin revisar</small></button>`; }).join("");
     show("tour", head("Ruta de revisión", `${order.length} edificio${order.length === 1 ? "" : "s"} · unos ${nf(Math.round(total / 10) * 10)} m caminando · ${Math.max(1, Math.round(total / 1.2 / 60))} min`, true) + `<div class="mpx-bd"><p>Empieza en la entrada y sigue los números. Así recorres todo lo que falta revisar sin regresar de más.</p>${rows}</div>`, Object.assign({ push: true, tall: true }, opt || {}));
     fitView(true, lotBox, true); need();
   }
@@ -944,6 +1051,7 @@ function mount(el, data, opts) {
   async function share() {
     const s = JSON.parse(card.dataset.state || "{}"); let title = "", text = "", url = "";
     if (s.kind === "room") { const r = M.rooms.get(s.key); if (!r) return; title = r.name; text = `${r.name} — ${where(r)}${info(r.key).ref ? ". " + info(r.key).ref : ""}.`; url = opts.link ? opts.link("room", r.key) : ""; }
+    else if (s.kind === "sec") { const P = M.secs.get(s.sid); if (!P) return; title = P.name; text = `${P.name} — ${fpName(P.fp.id)}, CONALEP Chetumal${info(P.key).ref ? ". " + info(P.key).ref : ""}.`; url = opts.link ? opts.link("sec", P.sid) : ""; }
     else if (s.kind === "fp") { title = fpName(s.id); text = `${title} — CONALEP Chetumal.`; url = opts.link ? opts.link("fp", s.id) : ""; }
     else if (s.kind === "poi") { const p = plan.poi.find((x) => x.id === s.id); if (!p) return; title = p.n || (POI[p.t] || POI.otro).n; text = `${title}${p.nota ? " — " + p.nota : ""}.`; url = opts.link ? opts.link("poi", p.id) : ""; }
     const full = text + (url ? " Ver en el mapa: " + url : "");
@@ -1045,6 +1153,8 @@ function mount(el, data, opts) {
     q = norm(q); res.innerHTML = ""; clr.hidden = !q; if (q.length < 2) { res.hidden = true; return; }
     const out = [];
     for (const p of plan.poi) { const ty = POI[p.t] || POI.otro; if (norm((p.n || "") + " " + ty.n + " " + (p.nota || "")).includes(q)) out.push({ k: "poi", id: p.id, t: p.n || ty.n, s: ty.n + (p.nota ? " · " + p.nota : ""), i: ty.e, w: 0 }); }
+    const qn = /^\d{1,2}$/.test(q) ? "AULA " + q : null;
+    for (const P of M.secs.values()) { const nm = norm(P.name); if (qn ? nm === qn : nm.includes(q) || norm(info(P.key).ref).includes(q)) out.push({ k: "sec", id: P.sid, t: P.name, s: fpName(P.fp.id) + (P.n ? " · " + nf(P.n) + " artículos" : ""), i: SEC_ICO[P.kind] || "📍", w: -1 }); }
     for (const f of CAMPUS.edificios) if (norm(fpName(f.id)).includes(q)) out.push({ k: "fp", id: f.id, t: fpName(f.id), s: "Edificio del plantel", i: "🏫", w: 0 });
     for (const r of M.rooms.values()) if (norm(r.name).includes(q) || norm(r.key).includes(q) || norm(info(r.key).ref).includes(q)) out.push({ k: "room", id: r.key, t: r.name, s: where(r) + " · " + nf(r.n) + " artículos", i: "▦", w: 1 });
     for (const [pk, p] of M.people) { const nm = (M.d.pl && M.d.pl[pk]) || pk; if (norm(nm).includes(q)) out.push({ k: "per", id: pk, t: nm, s: nf(p.n) + " artículos en " + p.rooms.length + " lugar(es)", i: "●", w: 2 }); }
@@ -1055,7 +1165,8 @@ function mount(el, data, opts) {
   }
   function choose(o) {
     res.hidden = true; inp.blur(); st.hl = new Set(); st.hlPer = null; st.route = null; st.tour = null;
-    if (o.k === "fp") openFp(o.id);
+    if (o.k === "sec") { const P = M.secs.get(o.id); if (P) openSec(P); }
+    else if (o.k === "fp") openFp(o.id);
     else if (o.k === "poi") { const p = plan.poi.find((x) => x.id === o.id); if (p) openPoi(p); }
     else if (o.k === "room") { st.hl = new Set([o.id]); const r = M.rooms.get(o.id); if (r) openRoom(r); }
     else if (o.k === "per") personCard(o.id); else itemCard(o.id);
@@ -1104,7 +1215,8 @@ function mount(el, data, opts) {
     if (st.cal) { st.cal.pt = unproj(x, y); gpsCard(); return; }
     if (st.addPoi) { st.addPoi.pt = unproj(x, y); const t = card.querySelector("[data-pt][aria-pressed=true]"); if (t) st.addPoi.t = t.dataset.pt; poiForm(null); return; }
     const h = hit(x, y); st.hl = new Set(); st.hlPer = null;
-    if (h && h.kind === "room") { st.route = null; st.tour = null; openRoom(h.r); }
+    if (h && h.kind === "sec") { st.route = null; st.tour = null; openSec(h.r); }
+    else if (h && h.kind === "room") { st.route = null; st.tour = null; openRoom(h.r); }
     else if (h && h.kind === "fp") { st.route = null; st.tour = null; openFp(h.b.id); }
     else if (h && h.kind === "st") openStage(h.b);
     else if (h && h.kind === "poi") { st.route = null; openPoi(h.p); }
@@ -1141,6 +1253,7 @@ function mount(el, data, opts) {
     if (b.dataset.i != null && res._o) { choose(res._o[+b.dataset.i]); return; }
     if (b.dataset.per) { personCard(b.dataset.per, { push: true }); return; }
     if (b.dataset.it) { if (opts.onOpen) opts.onOpen("item", b.dataset.it); return; }
+    if (b.dataset.sec && !a) { const P = M.secs.get(b.dataset.sec); if (P) { st.route = null; openSec(P, true, { push: true }); } return; }
     if (b.dataset.room) { const r = M.rooms.get(b.dataset.room); if (r) { st.hl = new Set([r.key]); st.route = null; st.tour = null; openRoom(r, true, { push: true }); } return; }
     if (b.dataset.fp && !a) { st.route = null; if (st.cardKind !== "tour") st.tour = null; openFp(b.dataset.fp, false, { push: true }); return; }
     if (b.dataset.poi && !a) { const p = plan.poi.find((x) => x.id === b.dataset.poi); if (p) openPoi(p, { push: true }); return; }
@@ -1152,7 +1265,7 @@ function mount(el, data, opts) {
     else if (a === "back") { if (st.cardKind === "go") st.route = null; if (st.cardKind === "tour") st.tour = null; if (st.cardKind === "poiform") st.addPoi = null; back(); }
     else if (a === "area") { if (opts.onOpen && card.dataset.key != null) opts.onOpen("area", card.dataset.key); }
     else if (a === "per") { if (opts.onOpen && card.dataset.per) opts.onOpen("per", card.dataset.per); }
-    else if (a === "go") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "room") goTo("room", s.key); else if (s.kind === "fp") goTo("fp", s.id); else if (s.kind === "poi") goTo("poi", s.id); }
+    else if (a === "go") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") goTo("sec", s.sid); else if (s.kind === "room") goTo("room", s.key); else if (s.kind === "fp") goTo("fp", s.id); else if (s.kind === "poi") goTo("poi", s.id); }
     else if (a === "navgo") navStart();
     else if (a === "preview") { if (st.prev) stopPreview(); else preview(); }
     else if (a === "navend") navEnd();
@@ -1161,6 +1274,8 @@ function mount(el, data, opts) {
     else if (a === "armap") arClose();
     else if (a === "redit") { const r = M.rooms.get(card.dataset.key); if (r) roomEdit(r); }
     else if (a === "rsave") roomSave();
+    else if (a === "sedit") { const P = M.secs.get(card.dataset.sid); if (P) secEdit(P); }
+    else if (a === "ssave") secSave();
     else if (a === "fpedit") openFp(card.dataset.fp, true);
     else if (a === "fpsave") saveFp(card.dataset.fp);
     else if (a === "share") share();
@@ -1201,7 +1316,7 @@ function mount(el, data, opts) {
 
   function updHint() {
     if (st.hintOff || !M) { hint.hidden = true; return; }
-    const placed = M.fps.reduce((s, b) => s + b.rooms.length, 0);
+    const placed = M.fps.reduce((s, b) => s + b.areas.length + b.secs.length, 0);
     if (placed) { hint.hidden = true; return; }
     hint.querySelector("span").textContent = "Este es el plantel real. Toca un edificio y elige qué hay en él; lo que falta ubicar espera abajo, en amarillo.";
     hint.hidden = false;
@@ -1223,14 +1338,14 @@ function mount(el, data, opts) {
   if (data.items.length === 0) { const e2 = document.createElement("div"); e2.style.cssText = "position:absolute;left:0;right:0;bottom:90px;text-align:center;color:rgba(214,240,230,.8);font-size:14px;padding:0 24px;pointer-events:none"; e2.textContent = "Todavía no hay artículos para colocar en el mapa."; root.appendChild(e2); }
   const api = {
     setData,
-    setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir"].includes(s.kind)) reopen(s); },
-    navigate(kind, key) { if (kind === "room") { const r = M.rooms.get(key); if (!r) return false; st.hl = new Set([key]); openRoom(r, false); if (!r.fp) return false; } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return false; openPoi(p); } else return false; goTo(kind, key); return true; },
-    focus(kind, key) { if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
-    stats() { return { rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
+    setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },
+    navigate(kind, key) { if (kind === "sec") { const P = M.secs.get(key); if (!P) return false; openSec(P, false); goTo("sec", key); return true; } if (kind === "room") { const r = M.rooms.get(key); if (!r) return false; st.hl = new Set([key]); openRoom(r, false); if (!r.fp) return false; } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return false; openPoi(p); } else return false; goTo(kind, key); return true; },
+    focus(kind, key) { if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
+    stats() { return { secs: [...M.secs.values()].map((P) => ({ sid: P.sid, fp: P.fp.id, areas: P.areas.map((a) => a.key), n: P.n })), rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
     destroy() { dead = true; arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };
   if (opts.start && opts.start.kind) setTimeout(() => { try { if (opts.start.go) api.navigate(opts.start.kind, opts.start.key) || api.focus(opts.start.kind, opts.start.key); else api.focus(opts.start.kind, opts.start.key); } catch (e) {} }, 60);
   return api;
 }
-window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, CAMPUS, route, POI };
+window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, CAMPUS, route, POI, OFICIAL, secOf };
 })();

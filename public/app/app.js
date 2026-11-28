@@ -2698,7 +2698,7 @@ function vaReflex(text, t) {
       const w = mpWhere(hit.kind, hit.key) || {}, nm = hit.kind === "room" ? hit.name : hit.name;
       const go = /^(como|llevame|guiame)/.test(t.replace(/^(oye|lumen) /, ""));
       if (w.none) say(nm + " todavía no está ubicado en el mapa. Te lo muestro para que alguien le asigne su edificio.");
-      else if (hit.kind === "room") say(nm + " está en " + (w.bld || "el plantel") + (w.alta ? ", planta alta" : "") + "." + (w.ref ? " " + w.ref + "." : "") + " Te abro la ruta.");
+      else if (hit.kind === "room" || hit.kind === "sec") say(nm + " está en " + (w.sec && w.sec !== nm ? w.sec + ", " : "") + (w.bld || "el plantel") + (w.alta ? ", planta alta" : "") + "." + (w.ref ? " " + w.ref + "." : "") + " Te abro la ruta.");
       else if (hit.kind === "poi") say("Te abro la ruta a " + nm + "." + (w.ref ? " " + w.ref + "." : ""));
       else say("Te abro la ruta a " + (w.bld || nm) + ".");
       setTimeout(() => mpOpen(hit.kind, hit.key, go || !w.none), 350);
@@ -3419,7 +3419,8 @@ function mpFind(q) {
   const plan = mpPlan() || {}, words = mpNz(q).split(" ").filter((w) => w && !MP_STOP.has(w)); if (!words.length) return null;
   const cands = [], seen = new Set();
   for (const tok of Object.keys(C.S.inv.i)) { const k = C.areaKey(tok); if (seen.has(k)) continue; seen.add(k); cands.push({ kind: "room", key: k, name: scase(k) }); }
-  for (const f of Mapa.CAMPUS.edificios) cands.push({ kind: "fp", key: f.id, name: (plan.names && plan.names[f.id]) || f.n });
+  for (const [o, B] of Object.entries(Mapa.OFICIAL)) { for (const x of B.s) cands.push({ kind: "sec", key: x[0], name: x[1], extra: B.n }); }
+  for (const f of Mapa.CAMPUS.edificios) { const o = Object.keys(Mapa.OFICIAL).find((k) => ((plan.bmap && k in plan.bmap) ? plan.bmap[k] : Mapa.OFICIAL[k].fp) === f.id); cands.push({ kind: "fp", key: f.id, name: (plan.names && plan.names[f.id]) || (o ? Mapa.OFICIAL[o].n : f.n), extra: o ? Mapa.OFICIAL[o].sub : "" }); }
   for (const [fid, zs] of Object.entries(plan.asg || {})) for (const z of zs || []) cands.push({ kind: "fp", key: fid, name: Mapa.zonaNombre(z) });
   for (const p of plan.poi || []) { const ty = Mapa.POI[p.t] || Mapa.POI.otro; cands.push({ kind: "poi", key: p.id, name: p.n || ty.n, extra: ty.n }); }
   let best = null;
@@ -3427,16 +3428,20 @@ function mpFind(q) {
     const cw = mpNz(c.name + " " + (c.extra || "")).split(" "); let hit = 0;
     for (const w of words) if (cw.some((x) => x === w || (w.length >= 4 && (x.startsWith(w) || w.startsWith(x) && x.length >= 4)))) hit++;
     if (hit < Math.max(1, Math.ceil(words.length * 0.75))) continue;
-    const sc = hit * 10 - cw.length * 0.3 + (mpNz(c.name) === words.join(" ") ? 20 : 0) + (c.kind === "poi" ? 2 : 0);
+    const sc = hit * 10 - cw.length * 0.3 + (mpNz(c.name) === words.join(" ") ? 20 : 0) + (c.kind === "poi" ? 2 : 0) + (c.kind === "sec" ? 3 : 0);
     if (!best || sc > best.sc) best = Object.assign({ sc }, c);
   }
   return best;
 }
 function mpWhere(kind, key) {
-  const plan = mpPlan() || {}, nm = (id) => (plan.names && plan.names[id]) || (Mapa.CAMPUS.edificios.find((f) => f.id === id) || {}).n || "";
+  const plan = mpPlan() || {}, nm = (id) => { if (plan.names && plan.names[id]) return plan.names[id]; const o = Object.keys(Mapa.OFICIAL).find((k) => ((plan.bmap && k in plan.bmap) ? plan.bmap[k] : Mapa.OFICIAL[k].fp) === id); return o ? Mapa.OFICIAL[o].n : (Mapa.CAMPUS.edificios.find((f) => f.id === id) || {}).n || ""; };
+  const secInfo = (sid) => { for (const B of Object.values(Mapa.OFICIAL)) { const x = B.s.find((y) => y[0] === sid); if (x) { const inf = (plan.info && plan.info["s:" + sid]) || {}; return { sec: x[1], bld: B.n, alta: inf.p === 1, ref: inf.ref || "" }; } } return null; };
+  if (kind === "sec") return secInfo(key);
   if (kind === "fp") return { bld: nm(key) };
   if (kind === "poi") { const p = (plan.poi || []).find((x) => x.id === key); return p ? { ref: p.nota || "" } : null; }
-  let fid = plan.room && plan.room[key]; if (!fid) { const z = Mapa.zonaDe(key); for (const [id, zs] of Object.entries(plan.asg || {})) if ((zs || []).includes(z)) fid = id; }
+  const ln = plan.sec && key in plan.sec ? plan.sec[key] : Mapa.secOf(key);
+  if (ln && !ln.startsWith("f:")) { const si = secInfo(ln); if (si) { const inf = (plan.info && plan.info[key]) || {}; return Object.assign(si, { ref: inf.ref || si.ref, alta: inf.p === 1 || si.alta }); } }
+  let fid = (ln && ln.startsWith("f:") && ln.slice(2)) || (plan.room && plan.room[key]); if (!fid) { const z = Mapa.zonaDe(key); for (const [id, zs] of Object.entries(plan.asg || {})) if ((zs || []).includes(z)) fid = id; }
   const inf = (plan.info && plan.info[key]) || {};
   return fid ? { bld: nm(fid), alta: inf.p === 1, ref: inf.ref || "" } : { none: true };
 }
