@@ -169,6 +169,19 @@ function geoFit(pts) {
 }
 const geoTo = (f, lat, lon) => { const g = enu(lat, lon, f.o); return [f.a[0] * g[0] - f.a[1] * g[1] + f.b[0], f.a[0] * g[1] + f.a[1] * g[0] + f.b[1]]; };
 
+/* ---------- el sol sobre el plantel (posición real para Chetumal: 18.5°N, 88.3°O) ---------- */
+function solPos(d) {
+  const rad = Math.PI / 180, lat = 18.5 * rad, lon = -88.3;
+  const jd = d.getTime() / 86400000 + 2440587.5, n = jd - 2451545.0, L = (280.46 + 0.9856474 * n) % 360, g = ((357.528 + 0.9856003 * n) % 360) * rad;
+  const lam = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad, eps = (23.439 - 0.0000004 * n) * rad;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const gmst = (280.46061837 + 360.98564736629 * n) % 360, ha = ((gmst + lon) * rad - ra);
+  const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha));
+  const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(ha)); // desde el norte, hacia el este
+  return { el, az: (az + 2 * Math.PI) % (2 * Math.PI) };
+}
+function hull(P) { P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = []; for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); } for (const p of P.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); }
+
 /* ---------- rutas a pie por los andadores ---------- */
 const GRAPH = (() => {
   const N = CAMPUS.nodos, adj = N.map(() => []);
@@ -379,7 +392,7 @@ function mount(el, data, opts) {
       <div class="mpx-hint" hidden><span></span><button type="button" data-a="hint" aria-label="Cerrar aviso">✕</button></div></div>
     <div class="mpx-tip" hidden></div>
     <div class="mpx-z"><button type="button" class="mpx-compass" data-a="north" aria-label="Poner el norte arriba">${IC.compass}</button><button type="button" data-a="zi" aria-label="Acercar">+</button><button type="button" data-a="zo" aria-label="Alejar">−</button><button type="button" class="dim" data-a="dim" aria-label="Cambiar entre vista 3D y plano">2D</button><button type="button" class="gps" data-a="gps" aria-label="Mi ubicación" aria-pressed="false">${IC.gps}</button><button type="button" data-a="fit" aria-label="Ver todo el plantel">${IC.fit}</button></div>
-    <div class="mpx-dock"><button type="button" data-a="dir">${IC.list}Lugares</button><div class="mpx-leg"></div></div>
+    <div class="mpx-dock"><button type="button" data-a="dir">${IC.list}Lugares</button><button type="button" class="sec" data-a="ins">✨ Análisis</button><div class="mpx-leg"></div></div>
     <div class="mpx-card" hidden></div>
     <div class="mpx-toast" role="status" hidden></div>
     <div class="mpx-ar" hidden><video playsinline muted autoplay></video><div class="stage"><div class="arr"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="mpxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb2ff"/><stop offset="1" stop-color="#1f5fd6"/></linearGradient></defs><path d="M50 4 88 62H64v34H36V62H12Z" fill="url(#mpxg)" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg></div></div><div class="hud"><b></b><small></small></div><div class="warn" hidden></div><div class="dst"></div><div class="bar"><button type="button" class="sec" data-a="armap">Ver mapa</button><button type="button" data-a="navend">Terminar</button></div></div>
@@ -387,7 +400,7 @@ function mount(el, data, opts) {
     <input type="file" accept="image/*" capture="environment" hidden>`;
   el.appendChild(root);
   const cv = root.querySelector("canvas"), ctx = cv.getContext("2d"), $q = (s) => root.querySelector(s);
-  const inp = $q(".mpx-find input"), res = $q(".mpx-res"), card = $q(".mpx-card"), tip = $q(".mpx-tip"), leg = $q(".mpx-leg"), clr = $q('[data-a="clr"]'), hint = $q(".mpx-hint"), chip = $q(".mpx-chip"), viewer = $q(".mpx-view"), fileIn = $q('input[type="file"]'), toastEl = $q(".mpx-toast"), arEl = $q(".mpx-ar"), compass = $q(".mpx-compass svg"), dimBtn = $q('[data-a="dim"]'), floorsSeg = $q("[data-floors]");
+  const inp = $q(".mpx-find input"), res = $q(".mpx-res"), card = $q(".mpx-card"), tip = $q(".mpx-tip"), leg = $q(".mpx-leg"), clr = $q('[data-a="clr"]'), hint = $q(".mpx-hint"), chip = $q('.mpx-chip[data-a="here"]'), viewer = $q(".mpx-view"), fileIn = $q('input[type="file"]'), toastEl = $q(".mpx-toast"), arEl = $q(".mpx-ar"), compass = $q(".mpx-compass svg"), dimBtn = $q('[data-a="dim"]'), floorsSeg = $q("[data-floors]");
 
   const S = { w: 0, h: 0, dpr: 1 };
   const PITCH3 = 0.9, PITCH2 = 1.42;
@@ -526,6 +539,7 @@ function mount(el, data, opts) {
 
   /* ---------- color ---------- */
   function colorOf(r) {
+    if (st.filt) { const c = st.filt.cnt.get(r.key) || 0; return c ? mix(hex("#ffb347"), hex("#ff5d3b"), Math.min(1, Math.log2(1 + c) / Math.log2(1 + st.filt.max))) : hex("#3c4b49"); }
     if (!r.n && r.isSec) return st.mode === "cant" ? hex("#3d5a5c") : hex("#7a8985");
     if (st.mode === "cant") return mix(C_LOW, C_HI, Math.log2(1 + r.n) / Math.log2(1 + M.max));
     if (st.mode === "baja") return r.baja ? mix(hex("#7f7a63"), C_BAJA, Math.min(1, (r.baja / r.n) * 1.4)) : hex("#4b6b66");
@@ -612,12 +626,26 @@ function mount(el, data, opts) {
       poly(rectPts(s.r, 0, K), s.c, "rgba(255,255,255,.08)");
       if (s.lines) { const m = ctr(s.r); poly(rectPts({ x0: s.r.x0 + 4, y0: s.r.y0 + 4, x1: s.r.x1 - 4, y1: s.r.y1 - 4 }, 0, K), null, "rgba(255,255,255,.35)"); const a = proj(s.r.x0 + 4, m[1], 0, K), b = proj(s.r.x1 - 4, m[1], 0, K); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
     }
+    /* sombras reales según la hora (o tinte de noche) */
+    if (st.sun !== false) {
+      const sp = st.sunAt || (st.sunAt = { t: 0 }); if (now - sp.t > 60000) { sp.t = now; sp.v = solPos(new Date()); }
+      const sv = sp.v;
+      if (sv && sv.el > 0.04) {
+        const L = 1 / Math.tan(Math.max(0.12, sv.el)), dx = -Math.sin(sv.az) * L, dy = Math.cos(sv.az) * L;
+        ctx.fillStyle = `rgba(0,0,0,${(0.16 + 0.14 * Math.min(1, sv.el / 0.6)).toFixed(3)})`;
+        const shadow = (r, h) => { const c = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]], P = c.concat(c.map(([x, y]) => [x + dx * h, y + dy * h])); const H = hull(P).map(([x, y]) => proj(x, y, 0, K)); ctx.beginPath(); H.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); };
+        for (const b of M.fps) { const h = b.secs.length ? PLATE + 12 : b.rooms.length ? PLATE + 14 : b.f.h; shadow(b.f.r, h); }
+        for (const tr of CAMPUS.arboles) { const g = proj(tr[0] + dx * 14, tr[1] + dy * 14, 0, K), r = tr[2] * 0.5 * cam.scale; ctx.beginPath(); ctx.ellipse(g[0], g[1], r, r * K.sp, 0, 0, TAU); ctx.fill(); }
+      } else if (sv) { ctx.fillStyle = "rgba(8,16,48,.35)"; ctx.fillRect(0, 0, S.w, S.h); }
+    }
     /* andadores */
     ctx.strokeStyle = "rgba(222,214,180,.16)"; ctx.lineWidth = Math.max(2, 2.2 * UPM * cam.scale * 0.5); ctx.lineCap = "round"; ctx.beginPath();
     for (const [a, b] of CAMPUS.andadores) { const p = proj(CAMPUS.nodos[a].x, CAMPUS.nodos[a].y, 0, K), q = proj(CAMPUS.nodos[b].x, CAMPUS.nodos[b].y, 0, K); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
     ctx.stroke(); ctx.lineCap = "butt";
     if (M.stageBox) { const sb = M.stageBox; poly(rectPts(sb, 0, K), "rgba(241,192,75,.06)", "rgba(241,192,75,.35)"); const c = proj((sb.x0 + sb.x1) / 2, sb.y0 + 12, 0, K); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "700 12px system-ui,sans-serif"; halo("Por ubicar: todavía sin edificio", c[0], c[1], "#ffd98a"); }
     /* ruta (en el suelo, debajo de los edificios) */
+    if (st.teams && st.cardKind === "teams") for (const T of st.teams) { const pts = T.pts.map((p) => proj(p[0], p[1], 0.5, K)); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 8; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.strokeStyle = T.c; ctx.lineWidth = 5; ctx.stroke(); }
+    if (st.measure && st.measure.length) { const pts = st.measure.map((p) => proj(p[0], p[1], 0.6, K)); ctx.setLineDash([6, 6]); ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 3; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.setLineDash([]); let acc = 0; pts.forEach((p, i) => { ctx.fillStyle = "#ffe066"; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, TAU); ctx.fill(); if (i) { acc += dist(st.measure[i - 1], st.measure[i]) / UPM; ctx.font = "700 12px system-ui,sans-serif"; ctx.textAlign = "center"; halo(nf(Math.round(acc)) + " m", p[0], p[1] - 12, "#ffe066"); } }); }
     const R0 = st.route || st.tour;
     if (R0) {
       const pts = R0.pts.map((p) => proj(p[0], p[1], 0.5, K));
@@ -664,6 +692,7 @@ function mount(el, data, opts) {
           labels.push([front[0], front[1] + (front === fr ? 13 : -9), fpName(f.id) + (b.up ? " · 2 plantas" : "") + (cam.scale >= 0.9 ? "  ·  " + nf(b.n) : ""), 0, 2]);
         }
         ctx.globalAlpha = 1;
+        if (st.teams && st.cardKind === "teams") { const ti = st.teams.findIndex((T) => T.bs.includes(b)); if (ti >= 0) { const c = proj(...ctr(f.r), 40, K); ctx.fillStyle = st.teams[ti].c; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c[0], c[1] - 6, 13, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.font = "800 12px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("E" + (ti + 1), c[0], c[1] - 6); } }
         if (st.tour) { const i = st.tour.fps.indexOf(f.id); if (i >= 0) { const c = proj(...ctr(f.r), (b.up ? PLATE + FLOOR0 + SLAB + 30 : 40), K); ctx.fillStyle = "#2a6fdb"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c[0], c[1] - 6, 13, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.font = "800 13px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), c[0], c[1] - 6); } }
       } else {
         box({ x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.d, z0: 0, z1: PLATE }, hex("#4a4128"), K, { kind: "st", b }, "rgba(241,192,75,.6)");
@@ -730,7 +759,7 @@ function mount(el, data, opts) {
   function headVec() { return rot(northVec(), (st.head * Math.PI) / 180); }
   const need = () => { st.dirty = true; loop(); };
   function loop() { if (!raf && !dead) raf = requestAnimationFrame(frame); }
-  const live = () => st.exMoving || st.prev || st.nav || st.ar || cam.anim || st.hl.size || st.me || (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt) || ((st.route || st.tour) && motion);
+  const live = () => (st.measure && st.measure.length) || st.exMoving || st.prev || st.nav || st.ar || cam.anim || st.hl.size || st.me || (st.cal && st.cal.pt) || (st.addPoi && st.addPoi.pt) || ((st.route || st.tour) && motion);
   function frame(now) {
     raf = 0; if (dead) return;
     if (cam.anim) stepAnim(now);
@@ -782,7 +811,7 @@ function mount(el, data, opts) {
         <h4>Fotos</h4>${photoStrip(rid(P.key), P.name)}
         <h4>Áreas del inventario aquí</h4>${P.areas.length ? P.areas.slice().sort((a, c) => c.n - a.n).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("") : `<p style="font-size:13px;color:rgba(200,235,222,.72)">Ninguna todavía. Si un área del inventario está aquí, ábrela y en «Editar lugar» elige ${esc(P.name)}.</p>`}
         ${ppl.length ? `<h4>Resguardantes</h4>${ppl.slice(0, 20).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}` : ""}</div>
-      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${opts.scan && P.areas.length === 1 ? `<button type="button" class="sec" data-a="scan" data-k="${esc(P.areas[0].key)}">${IC.scan}Revisar aquí</button>` : ""}<button type="button" class="sec" data-a="sedit">${IC.edit}Datos del lugar</button><button type="button" class="sec" data-a="report">⚠️ Reportar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { sid: P.sid } }, opt || {}));
+      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${opts.scan && P.areas.length === 1 ? `<button type="button" class="sec" data-a="scan" data-k="${esc(P.areas[0].key)}">${IC.scan}Revisar aquí</button>` : ""}<button type="button" class="sec" data-a="sedit">${IC.edit}Datos del lugar</button><button type="button" class="sec" data-a="report">⚠️ Reportar</button><button type="button" class="sec" data-a="here2">📍 Estoy aquí</button>${QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letrero QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { sid: P.sid } }, opt || {}));
     card.dataset.sid = P.sid; loadThumbs();
   }
   function secEdit(P) {
@@ -863,7 +892,7 @@ function mount(el, data, opts) {
       show("fp", head(fpName(id) + (fpSub(id) ? " · " + fpSub(id) : ""), b.areas.length ? `${nf(b.n)} artículos en ${nf(b.areas.length)} área${b.areas.length === 1 ? "" : "s"}${b.up ? " · 2 plantas" : ""} · ${pct}% revisado` : b.secs.length ? `${b.secs.length} secciones del plano` : "Todavía no dices qué hay aquí") + `
         <div class="mpx-bd">${b.n ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${pl}<h4>Fotos del edificio</h4>${photoStrip(id, fpName(id))}
           ${b.secs.length ? `<h4>Secciones en orden</h4>${secList}${extra ? `<h4>Otras áreas en este edificio</h4>${extra}` : ""}` : b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
-        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
+        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button>${b.secs.length && QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letreros QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
       card.dataset.fp = id; loadThumbs();
       const pad = Math.max(f.r.x1 - f.r.x0, f.r.y1 - f.r.y0) * 0.2; fitView(true, { x0: f.r.x0 - pad, y0: f.r.y0 - pad, x1: f.r.x1 + pad, y1: f.r.y1 + pad }, true);
     } else {
@@ -936,7 +965,7 @@ function mount(el, data, opts) {
     else if (kind === "fp") { const b = M.fpMap.get(key); if (!b) return; fpid = key; target = { rect: b.f.r }; name = fpName(key); center = ctr(b.f.r); }
     else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return; target = { pt: [p.x, p.y] }; name = p.n || (POI[p.t] || POI.otro).n; center = [p.x, p.y]; if (p.nota) extra.push(p.nota); }
     else return;
-    const from = st.me && fit ? [st.me.x, st.me.y] : null;
+    const from = st.me && (fit || st.me.manual) ? [st.me.x, st.me.y] : null;
     const Name = name.charAt(0).toUpperCase() + name.slice(1);
     const r = routeN(from, target); r.fp = fpid; r.fromMe = !!from; st.route = r; st.tour = null;
     st.dest = { kind, key, target, name: Name, center, extra, fpid };
@@ -1058,6 +1087,98 @@ function mount(el, data, opts) {
     warn.hidden = true; const hv = headVec(), tv = [x.to[0] - st.me.x, x.to[1] - st.me.y];
     const a = (Math.atan2(hv[0] * tv[1] - hv[1] * tv[0], hv[0] * tv[0] + hv[1] * tv[1]) * 180) / Math.PI;
     arr.style.transform = `rotateX(58deg) rotateZ(${a.toFixed(1)}deg)`;
+  }
+
+  /* ---------- dónde hay cierto tipo de artículo ---------- */
+  function setFilt(q) {
+    if (!q) { st.filt = null; need(); closeCard(); return; }
+    const qq = norm(q), cnt = new Map(); let tot = 0;
+    for (const r of M.rooms.values()) { let c = 0; for (const it of r.items) if (norm(it.ds).includes(qq)) c++; if (!c) continue; tot += c; cnt.set(r.key, c); if (r.secP) cnt.set(r.secP.key, (cnt.get(r.secP.key) || 0) + c); }
+    st.filt = { q: qq, cnt, max: Math.max(1, ...cnt.values()), tot };
+    const rows = [...M.rooms.values()].filter((r) => cnt.get(r.key)).sort((a, b) => cnt.get(b.key) - cnt.get(a.key));
+    show("filt", head(`Dónde hay «${q.toLowerCase()}»`, `${nf(tot)} en ${nf(rows.length)} lugar${rows.length === 1 ? "" : "es"} · más intenso = más cantidad`) + `<div class="mpx-bd">${rows.slice(0, 60).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}<small>${esc(where(r))}</small></span><small>${nf(cnt.get(r.key))}</small></button>`).join("")}</div>
+      <div class="mpx-act"><button type="button" class="sec" data-a="filtx">Quitar filtro</button></div>`, { tall: true, state: { q } });
+    fitView(true, lotBox, true); need();
+  }
+
+  /* ---------- lo que el mapa nota (análisis automático) ---------- */
+  function insights() {
+    const out = [], pend = (x) => x.n - x.si - x.no, rooms = [...M.rooms.values()], placed = rooms.filter((r) => r.fp), tot = rooms.reduce((s, r) => s + r.n, 0), rev = rooms.reduce((s, r) => s + r.si + r.no, 0);
+    out.push({ i: "📊", t: `Avance general: ${tot ? Math.round((rev / tot) * 100) : 0}% revisado`, s: `${nf(rev)} de ${nf(tot)} artículos`, a: "" });
+    const bl = M.fps.filter((b) => b.n >= 15).map((b) => ({ b, p: (b.si + b.no) / b.n })).sort((a, c) => a.p - c.p);
+    if (bl.length) out.push({ i: "🐢", t: `El más atrasado: ${fpName(bl[0].b.id)}`, s: `${Math.round(bl[0].p * 100)}% revisado · ${nf(pend(bl[0].b))} sin revisar`, a: `fp:${bl[0].b.id}` });
+    if (bl.length > 1) { const best = bl[bl.length - 1]; out.push({ i: "🏆", t: `El más avanzado: ${fpName(best.b.id)}`, s: `${Math.round(best.p * 100)}% revisado`, a: `fp:${best.b.id}` }); }
+    const miss = rooms.filter((r) => r.no).sort((a, c) => c.no - a.no).slice(0, 3);
+    for (const r of miss) out.push({ i: "❗", t: `${nf(r.no)} no están en ${r.name}`, s: where(r), a: `room:${r.key}` });
+    const big = rooms.filter((r) => pend(r) > 0).sort((a, c) => pend(c) - pend(a))[0];
+    if (big) out.push({ i: "🎯", t: `Donde más falta revisar: ${big.name}`, s: `${nf(pend(big))} sin revisar · ${where(big)}`, a: `room:${big.key}` });
+    const old = plan.poi.filter((p) => p.t === "reporte" && p.estado !== "resuelto" && p.creado && Date.now() - p.creado > 7 * 864e5);
+    if (old.length) out.push({ i: "⏰", t: `${old.length} reporte${old.length === 1 ? "" : "s"} con más de una semana abierto${old.length === 1 ? "" : "s"}`, s: old.slice(0, 2).map((p) => p.n || "Reporte").join(", "), a: `poi:${old[0].id}` });
+    const unpl = rooms.filter((r) => !r.fp); if (unpl.length) out.push({ i: "📦", t: `${nf(unpl.length)} áreas sin lugar en el mapa`, s: `${nf(unpl.reduce((s, r) => s + r.n, 0))} artículos · ubícalas en su salón`, a: "stage" });
+    const bare = [...M.secs.values()].filter((P) => !info(P.key).ref && !(plan.fotos[rid(P.key)] || []).length).length;
+    if (bare) out.push({ i: "📝", t: `${nf(bare)} salones sin referencia ni foto`, s: "Agrégalas para que nadie se pierda", a: "" });
+    const spread = [...M.people.values()].map((q) => ({ q, b: new Set(q.rooms.map(([r]) => (r.fp ? r.fp.id : "?"))).size })).sort((a, c) => c.b - a.b)[0];
+    if (spread && spread.b >= 3) out.push({ i: "🧭", t: `${(M.d.pl && M.d.pl[spread.q.k]) || spread.q.k} tiene bienes en ${spread.b} edificios`, s: "Toca para ver dónde", a: `per:${spread.q.k}` });
+    return out;
+  }
+  function openInsights(opt) {
+    st.route = null; st.tour = null; const L = insights();
+    show("ins", head("✨ Lo que el mapa nota", "Se calcula solo con el inventario y el plano") + `<div class="mpx-bd">${L.map((x, i) => `<button type="button" class="it" data-ins="${i}"><span class="ico">${x.i}</span><span>${esc(x.t)}<small>${esc(x.s)}</small></span></button>`).join("")}
+      <h4>Herramientas</h4><button type="button" class="it" data-a="teams"><span class="ico">👥</span><span>Repartir la revisión entre varias personas<small>Cada quien con su ruta y su lista</small></span></button>
+      <button type="button" class="it" data-a="measure"><span class="ico">📏</span><span>Medir una distancia<small>Toca dos o más puntos del mapa</small></span></button>
+      <button type="button" class="it" data-a="sun"><span class="ico">${st.sun === false ? "🌑" : "☀️"}</span><span>Sombras del sol ${st.sun === false ? "apagadas" : "según la hora real"}<small>Toca para ${st.sun === false ? "encender" : "apagar"}</small></span></button></div>`, Object.assign({ tall: true }, opt || {}));
+    card._ins = L;
+  }
+
+  /* ---------- repartir la revisión entre varias personas ---------- */
+  const QRENC = () => (typeof QR !== "undefined" ? QR : window.QR || null); // codificador QR de la app o del portal
+  const TEAM_C = ["#2a6fdb", "#e0457b", "#1fbf84", "#f1a33c", "#8b5cf6", "#06b6d4"];
+  function teams(k) {
+    const pend = (x) => x.n - x.si - x.no;
+    const bl = M.fps.filter((b) => b.areas.some((r) => pend(r) > 0)); if (!bl.length) { toast("No hay pendientes en los edificios ubicados"); return; }
+    const order = [], left = bl.slice(); let cur = null;
+    while (left.length) { let bi = 0, bd = Infinity; for (let i = 0; i < left.length; i++) { const r = route(cur, { rect: left[i].f.r }); if (r.m < bd) { bd = r.m; bi = i; } } const b = left.splice(bi, 1)[0]; order.push(b); cur = route(cur, { rect: b.f.r }).end; }
+    const units = []; for (const b of order) { const us = b.secs.length ? b.secs.filter((P) => pend(P) > 0) : []; const loose = b.areas.filter((r) => !r.secP && pend(r) > 0); for (const P of us) units.push({ b, key: P.key, name: P.name, w: pend(P), sec: P.sid }); for (const r of loose) units.push({ b, key: r.key, name: r.name, w: pend(r), room: r.key }); }
+    k = Math.max(1, Math.min(k, units.length)); const total = units.reduce((s, u) => s + u.w, 0), groups = []; let g = [], acc = 0;
+    units.forEach((u, i) => { g.push(u); acc += u.w; const leftU = units.length - i - 1, leftG = k - groups.length - 1; if (leftG > 0 && (acc >= (total / k) * (groups.length + 1) || leftU === leftG)) { groups.push(g); g = []; } });
+    if (g.length) groups.push(g);
+    st.teams = groups.map((G, i) => { let pts = [], from = null; const bs = []; for (const u of G) if (!bs.includes(u.b)) bs.push(u.b); for (const b of bs) { const r = route(from, { rect: b.f.r }); pts = pts.concat(from ? r.pts.slice(1) : r.pts); from = r.end; } return { c: TEAM_C[i % TEAM_C.length], G, bs, pts, w: G.reduce((s, u) => s + u.w, 0) }; });
+    st.route = null; st.tour = null;
+    const rows = st.teams.map((T, i) => `<div class="bh" style="border-left:5px solid ${T.c}"><b>Equipo ${i + 1}</b><small>${nf(T.w)} por revisar · ${T.G.length} lugar${T.G.length === 1 ? "" : "es"}</small></div>${T.bs.map((b) => `<p style="margin:4px 8px;font-size:13px"><b>${esc(fpName(b.id))}:</b> ${esc(T.G.filter((u) => u.b === b).map((u) => u.name).join(", "))}</p>`).join("")}<div class="mpx-act" style="padding:4px 6px 8px"><button type="button" class="sec" data-team="${i}">${IC.share}Mandar al equipo ${i + 1}</button></div>`).join("");
+    show("teams", head("Repartir la revisión", `${nf(total)} artículos pendientes en ${units.length} lugares`) + `<div class="mpx-bd"><h4>¿Entre cuántas personas?</h4><div class="seg2">${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-tk="${n}" aria-pressed="${n === k ? "true" : "false"}">${n}</button>`).join("")}</div><p style="font-size:13px;color:rgba(200,235,222,.75)">Cada equipo recibe lugares cercanos entre sí y una carga parecida. Las rutas se ven en el mapa con su color.</p>${rows}</div>`, { tall: true, push: st.cardKind === "ins", keep: st.cardKind === "teams" });
+    fitView(true, lotBox, true); need();
+  }
+  async function shareTeam(i) {
+    const T = st.teams && st.teams[i]; if (!T) return;
+    const txt = `Revisión de inventario — Equipo ${i + 1} (${nf(T.w)} artículos)\n` + T.bs.map((b, j) => `${j + 1}. ${fpName(b.id)}: ${T.G.filter((u) => u.b === b).map((u) => u.name).join(", ")}`).join("\n") + (opts.link ? `\nMapa: ${opts.link("fp", T.bs[0].id)}` : "");
+    try { if (navigator.share) { await navigator.share({ title: "Equipo " + (i + 1), text: txt }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(txt); toast("Lista copiada. Pégala en WhatsApp."); } catch (e) { toast("No se pudo copiar"); }
+  }
+
+  /* ---------- medir distancias ---------- */
+  function measureCard() {
+    const P = st.measure || []; let m = 0; for (let i = 1; i < P.length; i++) m += dist(P[i - 1], P[i]); m /= UPM;
+    show("measure", head("📏 Medir distancia", P.length < 2 ? "Toca en el mapa el punto de inicio y luego el siguiente" : `${nf(Math.round(m))} m en línea recta · unos ${Math.max(1, Math.round(m / 1.2 / 60))} min caminando`) + `<div class="mpx-act"><button type="button" class="sec" data-a="mclear">Empezar de nuevo</button><button type="button" data-a="mdone">Listo</button></div>`, { keep: true });
+    need();
+  }
+
+  /* ---------- letreros con QR para las puertas ---------- */
+  function qrSvg(text) {
+    if (!QRENC()) return ""; let q; try { q = QRENC().encode(text, "M"); } catch (e) { return ""; }
+    const n = q.getModuleCount(), m = 4; let d = ""; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  }
+  function printSigns(list) {
+    if (!QRENC() || !opts.link) { toast("No se pueden hacer letreros aquí"); return; }
+    let el = document.getElementById("mpx-print"); if (!el) { el = document.createElement("div"); el.id = "mpx-print"; document.body.appendChild(el); }
+    const css = `<style>#mpx-print{display:none}@media print{body>*:not(#mpx-print){display:none!important}#mpx-print{display:block!important;color:#000;background:#fff;font-family:system-ui,Arial,sans-serif}#mpx-print .pg{page-break-after:always;break-after:page;height:96vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px}#mpx-print .pg:last-child{page-break-after:auto}#mpx-print h1{font-size:64pt;margin:0;line-height:1}#mpx-print h2{font-size:24pt;margin:0;font-weight:600}#mpx-print .q{width:9cm;height:9cm}#mpx-print p{font-size:15pt;margin:0;max-width:16cm}#mpx-print small{font-size:11pt;color:#444}@page{size:letter;margin:1.2cm}}</style>`;
+    el.innerHTML = css + list.map((P) => { const inf = info(P.key); return `<div class="pg"><h2>CONALEP Chetumal · ${esc(fpName(P.fp.id))}</h2><h1>${esc(P.name)}</h1>${inf.enc ? `<p>Encargado: ${esc(inf.enc)}</p>` : ""}<div class="q">${qrSvg(opts.link("sec", P.sid) + "&aqui=1")}</div><p><b>Escanea con la cámara</b> para ver qué hay aquí, quién lo resguarda y cómo llegar a cualquier lugar desde este punto.</p><small>Mapa del plantel · Servicios Administrativos</small></div>`; }).join("");
+    setTimeout(() => { try { window.print(); } catch (e) { toast("No se pudo abrir la impresión"); } }, 80);
+  }
+  /* «estoy aquí» sin GPS: por el letrero de la puerta o eligiendo el lugar */
+  function setHere(kind, key, quiet) {
+    let c = null, nm = ""; if (kind === "sec") { const P = M.secs.get(key); if (P) { c = ctr(P.box); nm = P.name; } } else if (kind === "fp") { const b = M.fpMap.get(key); if (b) { c = ctr(b.f.r); nm = fpName(key); } } else if (kind === "room") { const r = M.rooms.get(key); if (r && r.box) { c = ctr(r.box); nm = r.name; } }
+    if (!c) return false; st.me = { x: c[0], y: c[1], acc: 3, manual: true }; nearest(); if (!quiet) toast(`Listo: estás en ${nm}. Las rutas saldrán de aquí.`); need(); return true;
   }
 
   /* ruta de revisión: edificios con artículos sin revisar, en el orden más corto desde la entrada */
@@ -1213,12 +1334,14 @@ function mount(el, data, opts) {
     for (const r of M.rooms.values()) if (norm(r.name).includes(q) || norm(r.key).includes(q) || norm(info(r.key).ref).includes(q)) out.push({ k: "room", id: r.key, t: r.name, s: where(r) + " · " + nf(r.n) + " artículos", i: "▦", w: 1 });
     for (const [pk, p] of M.people) { const nm = (M.d.pl && M.d.pl[pk]) || pk; if (norm(nm).includes(q)) out.push({ k: "per", id: pk, t: nm, s: nf(p.n) + " artículos en " + p.rooms.length + " lugar(es)", i: "●", w: 2 }); }
     if (/\d/.test(q) || q.length > 3) { let n = 0; for (const it of M.d.items) { if (n >= 8) break; if (String(it.mb || "").toUpperCase() === q || norm(it.mb).startsWith(q) || norm(it.ds).includes(q)) { const r = M.rooms.get(it.a == null ? "" : it.a); out.push({ k: "item", id: it.k, t: it.ds || "Artículo", s: "Marbete " + (it.mb || "") + (r ? " · " + r.name : ""), i: "#", w: 3 }); n++; } } }
+    if (q.length >= 3 && !/^\d+$/.test(q)) { let n = 0; for (const it of M.d.items) if (norm(it.ds).includes(q)) n++; if (n >= 2) out.unshift({ k: "filt", id: q, t: `Ver dónde hay «${q.toLowerCase()}»`, s: `${nf(n)} artículos en el plantel, pintados en el mapa`, i: "🔥", w: -2 }); }
     out.sort((a, b) => a.w - b.w);
     res.innerHTML = out.slice(0, 16).map((o, i) => `<button type="button" data-i="${i}"><i>${o.i}</i><span><b>${esc(o.t)}</b><small>${esc(o.s)}</small></span></button>`).join("") || `<button type="button" disabled><span><b>Nada con «${esc(q.toLowerCase())}»</b><small>Prueba con otra palabra o abre «Lugares» para ver la lista completa</small></span></button>`;
     res._o = out.slice(0, 16); res.hidden = false;
   }
   function choose(o) {
     res.hidden = true; inp.blur(); st.hl = new Set(); st.hlPer = null; st.route = null; st.tour = null;
+    if (o.k === "filt") { setFilt(o.id); return; }
     if (o.k === "sec") { const P = M.secs.get(o.id); if (P) openSec(P); }
     else if (o.k === "fp") openFp(o.id);
     else if (o.k === "poi") { const p = plan.poi.find((x) => x.id === o.id); if (p) openPoi(p); }
@@ -1267,6 +1390,7 @@ function mount(el, data, opts) {
   };
   function onTap(x, y) {
     if (st.cal) { st.cal.pt = unproj(x, y); gpsCard(); return; }
+    if (st.measure) { st.measure.push(unproj(x, y)); measureCard(); return; }
     if (st.addPoi) { st.addPoi.pt = unproj(x, y); const t = card.querySelector("[data-pt][aria-pressed=true]"); if (t) st.addPoi.t = t.dataset.pt; poiForm(null); return; }
     const h = hit(x, y); st.hl = new Set(); st.hlPer = null;
     if (h && h.kind === "sec") { st.route = null; st.tour = null; openSec(h.r); }
@@ -1304,6 +1428,9 @@ function mount(el, data, opts) {
     if (b.dataset.fl) { setFloor(b.dataset.fl); return; }
     if (b.dataset.p) { card.querySelectorAll("[data-p]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); return; }
     if (b.dataset.pt) { card.querySelectorAll("[data-pt]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); if (st.addPoi) st.addPoi.t = b.dataset.pt; const es = card.querySelector("[data-estado]"); if (es) es.hidden = b.dataset.pt !== "reporte"; return; }
+    if (b.dataset.ins != null && card._ins) { const x = card._ins[+b.dataset.ins]; if (!x || !x.a) return; const [k, ...v] = x.a.split(":"), id = v.join(":"); if (k === "stage") { if (M.stage[0]) openStage(M.stage[0]); } else if (k === "per") personCard(id, { push: true }); else if (k === "fp") openFp(id, false, { push: true }); else if (k === "room") { const r = M.rooms.get(id); if (r) openRoom(r, true, { push: true }); } else if (k === "poi") { const p = plan.poi.find((z) => z.id === id); if (p) openPoi(p, { push: true }); } return; }
+    if (b.dataset.tk) { teams(+b.dataset.tk); return; }
+    if (b.dataset.team != null) { shareTeam(+b.dataset.team); return; }
     if (b.dataset.es) { card.querySelectorAll("[data-es]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); return; }
     if (b.dataset.ri != null && res._r) { const x = res._r[+b.dataset.ri]; res.hidden = true; inp.blur(); if (x) api.focus(x.k, x.id); return; }
     if (b.dataset.rk) { api.focus(b.dataset.rk, b.dataset.rid); return; }
@@ -1318,12 +1445,23 @@ function mount(el, data, opts) {
     if (b.dataset.ph) { const k = b.dataset.bid + "/" + b.dataset.ph; try { viewer.querySelector("img").src = await (thumbs.get(k) || opts.fotoGet(b.dataset.bid, b.dataset.ph)); viewer.hidden = false; } catch (x) {} return; }
     if ((a === "close" || a === "back") && st.prev) stopPreview();
     if (a === "close" && st.nav) { navEnd(); return; }
+    if (a === "close" && st.cardKind === "filt") { setFilt(null); return; }
+    if (a === "close") { st.teams = null; st.measure = null; }
     if (a === "close") { st.hl = new Set(); st.hlPer = null; st.route = null; st.tour = null; if (st.cal) st.cal = null; closeCard(); }
     else if (a === "back") { if (st.cardKind === "go") st.route = null; if (st.cardKind === "tour") st.tour = null; if (st.cardKind === "poiform") st.addPoi = null; back(); }
     else if (a === "area") { if (opts.onOpen && card.dataset.key != null) opts.onOpen("area", card.dataset.key); }
     else if (a === "per") { if (opts.onOpen && card.dataset.per) opts.onOpen("per", card.dataset.per); }
     else if (a === "go") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") goTo("sec", s.sid); else if (s.kind === "room") goTo("room", s.key); else if (s.kind === "fp") goTo("fp", s.id); else if (s.kind === "poi") goTo("poi", s.id); }
     else if (a === "mic") listen();
+    else if (a === "ins") openInsights();
+    else if (a === "filtx") setFilt(null);
+    else if (a === "teams") teams(2);
+    else if (a === "measure") { st.measure = []; measureCard(); }
+    else if (a === "mclear") { st.measure = []; measureCard(); }
+    else if (a === "mdone") { st.measure = null; closeCard(); }
+    else if (a === "sun") { st.sun = st.sun === false; openInsights({ keep: true }); need(); }
+    else if (a === "sign") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") { const P = M.secs.get(s.sid); if (P) printSigns([P]); } else if (s.kind === "fp") { const b = M.fpMap.get(s.id); if (b && b.secs.length) printSigns(b.secs); } }
+    else if (a === "here2") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") setHere("sec", s.sid); else if (s.kind === "room") setHere("room", s.key); else if (s.kind === "fp") setHere("fp", s.id); }
     else if (a === "pend") { st.onlyPend = !st.onlyPend; b.setAttribute("aria-pressed", st.onlyPend ? "true" : "false"); b.style.background = st.onlyPend ? "#f1c04b" : "rgba(8,26,24,.82)"; b.style.color = st.onlyPend ? "#2a1d00" : ""; toast(st.onlyPend ? "Se resalta solo lo que falta revisar" : "Se ve todo"); need(); }
     else if (a === "scan") { if (opts.scan && b.dataset.k != null) opts.scan(b.dataset.k); }
     else if (a === "report") { const s = JSON.parse(card.dataset.state || "{}"); let c = null, nm = ""; if (s.kind === "sec") { const P = M.secs.get(s.sid); if (P) { c = ctr(P.box); nm = P.name; } } else if (s.kind === "room") { const r = M.rooms.get(s.key); if (r && r.box) { c = ctr(r.box); nm = r.name; } } if (!c) return; st.addPoi = { pt: [c[0] + (Math.random() - 0.5) * 6, c[1] + (Math.random() - 0.5) * 6], t: "reporte", nm }; poiForm(null); const n = card.querySelector('[data-v="pn"]'); if (n && !n.value) n.value = "Problema en " + nm; }
@@ -1411,10 +1549,13 @@ function mount(el, data, opts) {
     setData,
     setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },
     navigate(kind, key) { if (kind === "sec") { const P = M.secs.get(key); if (!P) return false; openSec(P, false); goTo("sec", key); return true; } if (kind === "room") { const r = M.rooms.get(key); if (!r) return false; st.hl = new Set([key]); openRoom(r, false); if (!r.fp) return false; } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return false; openPoi(p); } else return false; goTo(kind, key); return true; },
-    focus(kind, key) { if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
+    here(kind, key) { return setHere(kind, key); },
+    filter(q) { setFilt(q); },
+    focus(kind, key) { if (kind === "filt") { setFilt(key); return; } if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
     stats() { return { secs: [...M.secs.values()].map((P) => ({ sid: P.sid, fp: P.fp.id, areas: P.areas.map((a) => a.key), n: P.n })), rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
     destroy() { dead = true; arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };
+  if (opts.start && opts.start.here) setTimeout(() => { try { setHere(opts.start.kind, opts.start.key); } catch (e) {} }, 40);
   if (opts.start && opts.start.kind) setTimeout(() => { try { if (opts.start.go) api.navigate(opts.start.kind, opts.start.key) || api.focus(opts.start.kind, opts.start.key); else api.focus(opts.start.kind, opts.start.key); } catch (e) {} }, 60);
   return api;
 }

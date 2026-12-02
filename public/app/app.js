@@ -1619,6 +1619,8 @@ async function tick() {
   SC.timer = setTimeout(tick, SC.det ? 70 : 40);
 }
 function onCode(txt, fmt, framed) {
+  const pl = /#\/mapa\?([^#\s]+)/.exec(String(txt || "")); // letrero QR de una puerta: «estás aquí»
+  if (pl && window.Mapa) { const q = new URLSearchParams(pl[1]), k = q.get("k"), v = q.get("v") || ""; if (k && Date.now() - (SC.plAt || 0) > 4000) { SC.plAt = Date.now(); FX.scan("frame"); closeScan(); setTimeout(() => { MP.pending = { kind: k, key: v, here: true }; if (U.view === "mapa" && MP.ctl) { MP.ctl.here(k, v); MP.ctl.focus(k, v); MP.pending = null; } else goView("mapa"); }, 150); } return; }
   if (fmt && fmt !== "qr_code") { const raw = String(txt || "").trim(); if (!C.findTok(raw) && !C.findBySerial(raw).length) return; txt = raw; } // códigos de barras ajenos al inventario se ignoran sin molestar
   const code = fmt && fmt !== "qr_code" ? String(txt) : C.parseCode(txt); if (!code) return;
   const key = C.findTok(code) || "x" + code, now = Date.now();
@@ -2768,6 +2770,9 @@ const vrNum = (n) => Math.round(n).toLocaleString("es-MX");
 function vaReflex(text, t) {
   const say = (x) => vaChatSay(x), n = t ? t.split(" ").length : 0;
   if (!t || n > 14) return false;
+  // «¿dónde hay proyectores?» → el mapa pinta los lugares donde hay
+  const dh = t.match(/^(?:oye |lumen )?(?:donde hay|en (?:que|cuales) (?:salones|lugares|edificios) hay|muestrame donde hay)\s+(?:un |una |unos |unas )?(.+?)$/);
+  if (dh && window.Mapa) { const q = dh[1].replace(/(es|s)$/, (m) => (dh[1].length > 5 ? "" : m)); let n = 0; const nq = mpNz(q); for (const tok of Object.keys(C.S.inv.i)) if (mpNz(descOf(tok)).includes(nq)) n++; if (n) { say(`Hay ${fmtN(n)} en el inventario. Te muestro en el mapa en qué lugares.`); setTimeout(() => { MP.pending = { kind: "filt", key: q }; if (U.view === "mapa" && MP.ctl) { MP.ctl.filter(q); MP.pending = null; } else goView("mapa"); }, 350); return true; } }
   // lugares del plantel: «¿dónde está la biblioteca?», «cómo llego al laboratorio…», «llévame a los baños»
   const plq = t.match(/^(?:oye |lumen )?(?:donde (?:esta|estan|queda|quedan|se encuentra|se encuentran|encuentro)|como (?:llego|le hago para llegar|voy|me voy)(?: a| al| hasta)?|llevame(?: a| al| hasta)|guiame(?: a| al| hasta)|ubicame|ubica|en que edificio (?:esta|queda))\s+(.+?)$/);
   if (plq && window.Mapa && !/\b(marbete|numero)\b/.test(plq[1]) && !/\d{5,}/.test(plq[1]) && !(/^(llevame|guiame)/.test(t) && VR_SEC.some(([re]) => re.test(plq[1])))) {
@@ -3556,5 +3561,5 @@ Object.assign(A, {
   mapa: () => goView("mapa"),
 });
 
-window.__app = { vaReflex, mpFind, mpWhere, CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };
+window.__app = { MP, vaReflex, mpFind, mpWhere, CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };
 })();

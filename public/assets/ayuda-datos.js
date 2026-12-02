@@ -15,7 +15,7 @@ window.AYUDA = {
     {
       id: "mapa", i: "map", t: "Mapa 3D del plantel",
       q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
-      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui",
       pasos: [
         "Ábrelo en Inicio → <b>Mapa 3D</b> o en <b>Más</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
@@ -28,6 +28,11 @@ window.AYUDA = {
         "En cada salón: <b>Revisar aquí</b> abre el escáner para ese lugar, <b>Reportar</b> deja un aviso de un problema (silla rota, proyector sin cable…) que se marca como resuelto cuando se arregla, y en <b>Datos del lugar</b> pones al encargado y cómo se entra (por ejemplo, dónde pedir la llave).",
         "<b>Solo pendientes</b> deja resaltado nada más lo que falta revisar. El micrófono de la búsqueda te deja decir a dónde vas, y al tocar la búsqueda ves los lugares que abriste hace poco.",
         "También puedes preguntarle a Lumen: «¿dónde está la biblioteca?», «llévame a los baños» o «cómo llego al edificio B». Y al escanear un marbete, <b>Ver en el mapa</b> te muestra dónde le toca estar.",
+        "<b>Análisis</b> te dice qué edificios van más atrasados, dónde hay reportes abiertos y qué falta ubicar; toca cualquier punto para ir ahí.",
+        "<b>Repartir la revisión</b> (en Análisis) divide lo pendiente entre 2, 3 o 4 equipos con rutas de colores que no se cruzan; cada equipo puede compartir la suya.",
+        "Busca un artículo, por ejemplo «silla» o «proyector», y toca <b>Ver dónde hay…</b>: el mapa pinta más intenso donde hay más. Lumen también entiende «¿dónde hay proyectores?».",
+        "<b>Medir</b>: toca dos o más puntos y te dice la distancia y cuánto se tarda caminando. Las sombras de los edificios siguen al sol de la hora real.",
+        "<b>Letrero QR</b> imprime un letrero para la puerta de cada salón (o de todo un edificio). Quien lo escanee con la app ve el mapa ya parado en ese lugar, y con <b>Estoy aquí</b> las rutas salen de donde estás aunque no haya GPS.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
       ],
@@ -336,7 +341,7 @@ window.AYUDA = {
     {
       id: "mapa", i: "map", t: "Mapa 3D del plantel",
       q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
-      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui",
       pasos: [
         "Ábrelo en el menú, en <b>Inventario → Mapa 3D</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
@@ -349,6 +354,11 @@ window.AYUDA = {
         "En cada salón: <b>Revisar aquí</b> abre el escáner para ese lugar, <b>Reportar</b> deja un aviso de un problema (silla rota, proyector sin cable…) que se marca como resuelto cuando se arregla, y en <b>Datos del lugar</b> pones al encargado y cómo se entra (por ejemplo, dónde pedir la llave).",
         "<b>Solo pendientes</b> deja resaltado nada más lo que falta revisar. El micrófono de la búsqueda te deja decir a dónde vas, y al tocar la búsqueda ves los lugares que abriste hace poco.",
         "También puedes preguntarle a Lumen: «¿dónde está la biblioteca?», «llévame a los baños» o «cómo llego al edificio B». Y al escanear un marbete, <b>Ver en el mapa</b> te muestra dónde le toca estar.",
+        "<b>Análisis</b> te dice qué edificios van más atrasados, dónde hay reportes abiertos y qué falta ubicar; toca cualquier punto para ir ahí.",
+        "<b>Repartir la revisión</b> (en Análisis) divide lo pendiente entre 2, 3 o 4 equipos con rutas de colores que no se cruzan; cada equipo puede compartir la suya.",
+        "Busca un artículo, por ejemplo «silla» o «proyector», y toca <b>Ver dónde hay…</b>: el mapa pinta más intenso donde hay más. Lumen también entiende «¿dónde hay proyectores?».",
+        "<b>Medir</b>: toca dos o más puntos y te dice la distancia y cuánto se tarda caminando. Las sombras de los edificios siguen al sol de la hora real.",
+        "<b>Letrero QR</b> imprime un letrero para la puerta de cada salón (o de todo un edificio). Quien lo escanee con la app ve el mapa ya parado en ese lugar, y con <b>Estoy aquí</b> las rutas salen de donde estás aunque no haya GPS.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
       ],
