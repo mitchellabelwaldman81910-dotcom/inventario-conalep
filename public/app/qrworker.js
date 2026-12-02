@@ -7,5 +7,6 @@ onmessage = (e) => {
     txt = QRDec.decode({ data: new Uint8ClampedArray(buf), width: w, height: h });
     if (txt) { const l = QRDec.loc(); if (l) loc = { x: ox + l.x / k, y: oy + l.y / k }; }
   } catch (x) { txt = null; }
-  postMessage({ id, txt, loc });
+  let diag = null; try { const d = QRDec.diag(); if (d && d.t) diag = { seen: true, ms: d.ms / k, span: d.w ? d.span / d.w : 0 }; } catch (x) {}
+  postMessage({ id, txt, loc, diag });
 };

@@ -114,7 +114,7 @@ const SEC_INDEX = new Map(); for (const [o, B] of Object.entries(OFICIAL)) for (
 const POI = {
   bano: { n: "Baños", e: "🚻" }, agua: { n: "Bebedero", e: "🚰" }, escalera: { n: "Escaleras", e: "🪜" }, salida: { n: "Salida", e: "🚪" },
   reunion: { n: "Punto de reunión", e: "🟢" }, extintor: { n: "Extintor", e: "🧯" }, enfermeria: { n: "Enfermería", e: "⛑️" },
-  oficina: { n: "Oficina", e: "🏢" }, otro: { n: "Otro lugar", e: "📍" },
+  oficina: { n: "Oficina", e: "🏢" }, rampa: { n: "Rampa", e: "♿" }, reporte: { n: "Reporte de un problema", e: "⚠️" }, otro: { n: "Otro lugar", e: "📍" },
 };
 
 /* ---------- grupos de áreas (para ubicarlas de golpe) ---------- */
@@ -357,6 +357,8 @@ const IC = {
   pin: SVG('<path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>'),
   fit: SVG('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
   route: SVG('<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>'),
+  scan: SVG('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>'),
+  mic: SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   dl: SVG('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'),
   compass: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15.5 12h-7Z" fill="#ff6a6a"/><path d="M12 22 8.5 12h7Z" fill="#d9f6ea"/><circle cx="12" cy="12" r="1.6" fill="#07231b"/></svg>',
 };
@@ -369,9 +371,10 @@ function mount(el, data, opts) {
   el.innerHTML = "";
   const root = document.createElement("div"); root.className = "mpx";
   root.innerHTML = `<canvas tabindex="0" role="img" aria-label="Mapa 3D del plantel con sus edificios, salones y puntos útiles. Usa «Lugares» para la lista completa."></canvas>
-    <div class="mpx-top"><div class="mpx-find"><input type="search" enterkeyhint="search" autocomplete="off" placeholder="¿A dónde vas? Salón, persona o marbete" aria-label="Buscar en el mapa"><button type="button" data-a="clr" aria-label="Borrar búsqueda" hidden>✕</button></div><div class="mpx-res" hidden></div>
+    <div class="mpx-top"><div class="mpx-find"><input type="search" enterkeyhint="search" autocomplete="off" placeholder="¿A dónde vas? Salón, persona o marbete" aria-label="Buscar en el mapa"><button type="button" data-a="clr" aria-label="Borrar búsqueda" hidden>✕</button><button type="button" data-a="mic" aria-label="Buscar hablando" hidden>${IC.mic}</button></div><div class="mpx-res" hidden></div>
       <div class="mpx-row"><div class="mpx-seg" role="group" aria-label="Colorear por"><button type="button" data-m="rev" aria-pressed="true">Revisión</button><button type="button" data-m="cant" aria-pressed="false">Cantidad</button><button type="button" data-m="baja" aria-pressed="false">Bajas</button></div>
         <div class="mpx-seg" data-floors hidden role="group" aria-label="Planta"><button type="button" data-fl="all" aria-pressed="true">Todo</button><button type="button" data-fl="0" aria-pressed="false">P. baja</button><button type="button" data-fl="1" aria-pressed="false">P. alta</button></div>
+        <button type="button" class="mpx-chip" data-a="pend" aria-pressed="false" style="background:rgba(8,26,24,.82);border:1px solid rgba(120,230,190,.3);box-shadow:none">Solo pendientes</button>
         <button type="button" class="mpx-chip" data-a="here" hidden></button></div>
       <div class="mpx-hint" hidden><span></span><button type="button" data-a="hint" aria-label="Cerrar aviso">✕</button></div></div>
     <div class="mpx-tip" hidden></div>
@@ -413,6 +416,9 @@ function mount(el, data, opts) {
   const linkOf = (k) => (Object.prototype.hasOwnProperty.call(plan.sec, k) ? plan.sec[k] : secOf(k) || null);
   const info = (k) => plan.info[k] || {};
   const pisoTxt = (k) => (info(k).p === 1 ? "planta alta" : "planta baja");
+  const REC_K = "cnlp_mapa_rec";
+  function recents() { try { const a = JSON.parse(localStorage.getItem(REC_K) || "[]"); return Array.isArray(a) ? a.slice(0, 6) : []; } catch (e) { return []; } }
+  function remember(k, id, t) { try { const a = recents().filter((x) => !(x.k === k && x.id === id)); a.unshift({ k, id, t }); localStorage.setItem(REC_K, JSON.stringify(a.slice(0, 8))); } catch (e) {} }
   function toast(t) { toastEl.textContent = t; toastEl.hidden = false; clearTimeout(toastEl._h); toastEl._h = setTimeout(() => { toastEl.hidden = true; }, 2600); }
 
   /* ---------- modelo ---------- */
@@ -572,10 +578,12 @@ function mount(el, data, opts) {
     for (const r of rs) {
       const vis = floorVis(r), on = st.sel === r, hl = st.hl.has(r.key) || (r.isSec && r.areas.some((a) => st.hl.has(a.key))), col = colorOf(r);
       if (!vis) { ctx.globalAlpha = 0.14; box(r.box, col, K, null); ctx.globalAlpha = 1; continue; }
+      const dimP = st.onlyPend && !(r.n - r.si - r.no > 0); if (dimP) ctx.globalAlpha = Math.min(ctx.globalAlpha, 0.22);
       const bx = r.isSec ? exBox(r, ex) : r.box;
       if (r.isSec && ex > 0.02) { const g = rectPts(bx, PLATE, K); poly(g, "rgba(0,0,0,.22)"); }
       const top = box(bx, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : ex > 0.5 ? "rgba(255,255,255,.55)" : null);
       const w = bboxW(top), cx = (top[0][0] + top[2][0]) / 2, cy = (top[0][1] + top[2][1]) / 2;
+      if (dimP) { ctx.globalAlpha = 1; continue; }
       if (w > (r.isSec ? (ex > 0.5 ? 22 : 30) : 42)) labels.push([cx, cy, r.isSec ? r.name : corto(r.name), w, 1]);
       if (w > 30) pins.push([r, cx, cy, w]);
     }
@@ -683,7 +691,7 @@ function mount(el, data, opts) {
     }
     /* entrada principal y puntos útiles */
     { const g = proj(ENTRADA.x, ENTRADA.y, 0, K); drawPin(g[0], g[1], "🚶", false, "Entrada principal"); polys.push({ tag: { kind: "gate" }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
-    for (const p of plan.poi) { const g = proj(p.x, p.y, 0, K), ty = POI[p.t] || POI.otro; drawPin(g[0], g[1], ty.e, st.selP === p.id, p.n || ty.n); polys.push({ tag: { kind: "poi", p }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
+    for (const p of plan.poi) { if (p.t === "reporte" && p.estado === "resuelto") continue; const g = proj(p.x, p.y, 0, K), ty = POI[p.t] || POI.otro; drawPin(g[0], g[1], ty.e, st.selP === p.id, p.n || ty.n); polys.push({ tag: { kind: "poi", p }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
     /* destino de la ruta */
     if (st.route) { const e = st.route.end, g = proj(e[0], e[1], 0, K), k = (Math.sin(t * 3) + 1) / 2; ctx.strokeStyle = `rgba(42,111,219,${0.9 - k * 0.6})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(g[0], g[1], 10 + k * 10, (10 + k * 10) * K.sp, 0, 0, TAU); ctx.stroke(); ctx.fillStyle = "#2a6fdb"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(g[0], g[1], 6, 0, TAU); ctx.fill(); ctx.stroke(); }
     if (st.hl.size) {
@@ -764,32 +772,40 @@ function mount(el, data, opts) {
   const photoStrip = (bid, label) => { const fotos = plan.fotos[bid] || []; return `<div class="mpx-ph">${opts.fotoPut ? `<button type="button" data-a="foto" data-bid="${bid}">+ Agregar foto</button>` : ""}${fotos.slice().reverse().map((p) => `<button type="button" class="th" data-ph="${esc(p.id)}" data-bid="${bid}"><img alt="Foto de ${esc(label)}" data-src="${esc(p.id)}" data-bid="${bid}"></button>`).join("")}</div>`; };
 
   function openSec(P, fly2, opt) {
+    remember("sec", P.sid, P.name + " · " + fpName(P.fp.id));
     st.sel = P; st.selB = null; st.selP = null; need();
     if (fly2 !== false) { const m = ctr(P.box); lookAt(m[0], m[1], P.box.z1, Math.max(cam.scale, 3.2)); }
     const inf = info(P.key), ppl = [...P.ppl.entries()].sort((a, b) => b[1] - a[1]), pct = P.n ? Math.round(((P.si + P.no) / P.n) * 100) : 0;
     show("sec", head(`${SEC_ICO[P.kind] || "📍"} ${P.name}`, `${esc(fpName(P.fp.id))}${fpSub(P.fp.id) ? " · " + esc(fpSub(P.fp.id)) : ""}${P.n ? ` · ${nf(P.n)} artículos · ${pct}% revisado` : ""}`) + `
       ${P.n ? `<div class="mpx-st"><span class="ok">${nf(P.si)} presentes</span>${P.no ? `<span class="no">${nf(P.no)} no están</span>` : ""}<span>${nf(P.n - P.si - P.no)} sin revisar</span>${inf.p === 1 ? `<span class="up">Planta alta</span>` : ""}</div>` : ""}
-      <div class="mpx-bd">${inf.ref ? `<div class="ref">📍 ${esc(inf.ref)}</div>` : ""}
+      <div class="mpx-bd">${inf.ref ? `<div class="ref">📍 ${esc(inf.ref)}</div>` : ""}${extraHtml(inf)}${repHtml(openReports((p) => nearBox(P.box, p, 4)))}
         <h4>Fotos</h4>${photoStrip(rid(P.key), P.name)}
         <h4>Áreas del inventario aquí</h4>${P.areas.length ? P.areas.slice().sort((a, c) => c.n - a.n).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("") : `<p style="font-size:13px;color:rgba(200,235,222,.72)">Ninguna todavía. Si un área del inventario está aquí, ábrela y en «Editar lugar» elige ${esc(P.name)}.</p>`}
         ${ppl.length ? `<h4>Resguardantes</h4>${ppl.slice(0, 20).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}` : ""}</div>
-      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="sedit">${IC.edit}Referencia</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { sid: P.sid } }, opt || {}));
+      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${opts.scan && P.areas.length === 1 ? `<button type="button" class="sec" data-a="scan" data-k="${esc(P.areas[0].key)}">${IC.scan}Revisar aquí</button>` : ""}<button type="button" class="sec" data-a="sedit">${IC.edit}Datos del lugar</button><button type="button" class="sec" data-a="report">⚠️ Reportar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { sid: P.sid } }, opt || {}));
     card.dataset.sid = P.sid; loadThumbs();
   }
   function secEdit(P) {
     const inf = info(P.key);
-    show("sedit", head("Referencia de " + P.name, esc(fpName(P.fp.id))) + `<div class="mpx-bd">
+    show("sedit", head("Datos de " + P.name, esc(fpName(P.fp.id))) + `<div class="mpx-bd">
       <h4>Planta</h4><div class="seg2" role="group" aria-label="Planta"><button type="button" data-p="0" aria-pressed="${inf.p === 1 ? "false" : "true"}">Planta baja</button><button type="button" data-p="1" aria-pressed="${inf.p === 1 ? "true" : "false"}">Planta alta</button></div>
-      <label class="fld"><span>Cómo encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: entrando al edificio, la tercera puerta a la derecha">${esc(inf.ref || "")}</textarea></label></div>
+      <label class="fld"><span>Cómo encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: entrando al edificio, la tercera puerta a la derecha">${esc(inf.ref || "")}</textarea></label>
+      <label class="fld"><span>Encargado o a quién preguntar (opcional)</span><input type="text" maxlength="60" data-v="enc" value="${esc(inf.enc || "")}" placeholder="Ej.: Lic. Pérez, jefa de oficina"></label>
+      <label class="fld"><span>Acceso (opcional)</span><input type="text" maxlength="100" data-v="acc" value="${esc(inf.acc || "")}" placeholder="Ej.: cerrado con llave, pedirla en Servicios escolares"></label></div>
       <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="ssave">Guardar</button></div>`, { push: true, state: { sid: P.sid } });
     card.dataset.sid = P.sid;
   }
   function secSave() {
     const sid = card.dataset.sid, k = "s:" + sid, ref = card.querySelector('[data-v="ref"]').value.trim().slice(0, 220), p = card.querySelector("[data-p][aria-pressed=true]").dataset.p === "1" ? 1 : 0;
-    const o = Object.assign({}, info(k)); if (ref) o.ref = ref; else delete o.ref; if (p) o.p = 1; else delete o.p;
+    const o = Object.assign({}, info(k)); if (ref) o.ref = ref; else delete o.ref; if (p) o.p = 1; else delete o.p; readExtra(o);
     if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
     savePlan(); rebuild(); toast("Guardado"); st.stack.pop(); const P = M.secs.get(sid); if (P) openSec(P, false, { keep: true });
   }
+  function readExtra(o) { for (const f of ["enc", "acc"]) { const el = card.querySelector(`[data-v="${f}"]`); const v = el ? el.value.trim().slice(0, f === "enc" ? 60 : 100) : ""; if (v) o[f] = v; else delete o[f]; } }
+  const extraHtml = (inf) => `${inf.enc ? `<div class="ref" style="background:rgba(42,111,219,.14);border-color:rgba(42,111,219,.35);color:#cfe0ff">👤 ${esc(inf.enc)}</div>` : ""}${inf.acc ? `<div class="ref" style="background:rgba(255,106,106,.1);border-color:rgba(255,106,106,.3);color:#ffd0d0">🔑 ${esc(inf.acc)}</div>` : ""}`;
+  const openReports = (fn) => plan.poi.filter((p) => p.t === "reporte" && p.estado !== "resuelto" && (!fn || fn(p)));
+  const repHtml = (list) => list.length ? `<h4>Reportes abiertos aquí</h4>${list.map((p) => `<button type="button" class="it" data-poi="${esc(p.id)}"><span class="ico">⚠️</span><span>${esc(p.n || "Reporte")}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span></button>`).join("")}` : "";
+  const nearBox = (b, p, m) => p.x >= b.x0 - m && p.x <= b.x1 + m && p.y >= b.y0 - m && p.y <= b.y1 + m;
   const placeOptions = (r) => {
     const cur = Object.prototype.hasOwnProperty.call(plan.sec, r.key) ? plan.sec[r.key] : "auto", auto = secOf(r.key), autoTxt = auto && SEC_INDEX.get(auto) ? SEC_INDEX.get(auto).x[1] + " · " + OFICIAL[SEC_INDEX.get(auto).o].n : "por su nombre no se reconoce";
     let h = `<option value="auto"${cur === "auto" ? " selected" : ""}>Automático (${esc(autoTxt)})</option><option value=""${cur === "" ? " selected" : ""}>— Por ubicar —</option>`;
@@ -800,6 +816,7 @@ function mount(el, data, opts) {
     return h;
   };
   function openRoom(r, fly2, opt) {
+    remember("room", r.key, r.name);
     st.sel = r.secP || r; st.selB = null; st.selP = null; if (st.floor !== "all" && String(r.floor) !== st.floor) setFloor("all"); need();
     if (fly2 !== false && r.box) { const m = ctr(r.box); lookAt(m[0], m[1], r.box.z1, Math.max(cam.scale, r.fp ? 3 : 2.2)); }
     const ppl = [...r.ppl.entries()].sort((a, b) => b[1] - a[1]), inf = info(r.key);
@@ -807,11 +824,11 @@ function mount(el, data, opts) {
     const gl = [...grp.values()].sort((a, b) => b.n - a.n).slice(0, 40);
     show("room", head(r.name, `${esc(where(r))} · ${nf(r.n)} artículos · ${nf(r.ppl.size)} resguardante${r.ppl.size === 1 ? "" : "s"}`) + `
       <div class="mpx-st"><span class="ok">${nf(r.si)} presentes</span>${r.no ? `<span class="no">${nf(r.no)} no están</span>` : ""}<span>${nf(r.n - r.si - r.no)} sin revisar</span>${r.fp && inf.p === 1 ? `<span class="up">Planta alta</span>` : ""}</div>
-      <div class="mpx-bd">${inf.ref ? `<div class="ref">📍 ${esc(inf.ref)}</div>` : r.fp ? `<p style="color:rgba(200,235,222,.7);font-size:13px">Aún no tiene referencia. Toca «Editar lugar» y escribe cómo encontrarlo (por ejemplo «segunda puerta a la izquierda, junto a las escaleras»).</p>` : ""}
+      <div class="mpx-bd">${extraHtml(inf)}${r.box ? repHtml(openReports((p) => nearBox(r.box, p, 4))) : ""}${inf.ref ? `<div class="ref">📍 ${esc(inf.ref)}</div>` : r.fp ? `<p style="color:rgba(200,235,222,.7);font-size:13px">Aún no tiene referencia. Toca «Editar lugar» y escribe cómo encontrarlo (por ejemplo «segunda puerta a la izquierda, junto a las escaleras»).</p>` : ""}
         <h4>Fotos del lugar</h4>${photoStrip(rid(r.key), r.name)}
         <h4>Resguardantes en este lugar</h4>${ppl.slice(0, 30).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}${ppl.length > 30 ? `<h4>y ${ppl.length - 30} más…</h4>` : ""}
         <h4>Artículos${grp.size > gl.length ? " (los " + gl.length + " más numerosos)" : ""}</h4>${gl.map((g) => `<button type="button" class="it" data-it="${esc(g.first.k)}"><span>${esc(g.ds)}</span><small>${g.n > 1 ? "× " + nf(g.n) : "Mb. " + esc(g.first.mb || "")}</small></button>`).join("")}</div>
-      <div class="mpx-act">${r.fp ? `<button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>` : ""}${r.secP ? `<button type="button" class="sec" data-sec="${r.secP.sid}">${SEC_ICO[r.secP.kind] || ""} ${esc(r.secP.name)}</button>` : ""}<button type="button" class="sec" data-a="redit">${IC.edit}Editar lugar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button><button type="button" class="sec" data-a="area">Abrir el área</button></div>`, Object.assign({ state: { key: r.key } }, opt || {}));
+      <div class="mpx-act">${r.fp ? `<button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>` : ""}${r.secP ? `<button type="button" class="sec" data-sec="${r.secP.sid}">${SEC_ICO[r.secP.kind] || ""} ${esc(r.secP.name)}</button>` : ""}${opts.scan ? `<button type="button" class="sec" data-a="scan" data-k="${esc(r.key)}">${IC.scan}Revisar aquí</button>` : ""}<button type="button" class="sec" data-a="redit">${IC.edit}Editar lugar</button>${r.box ? `<button type="button" class="sec" data-a="report">⚠️ Reportar</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button><button type="button" class="sec" data-a="area">Abrir el área</button></div>`, Object.assign({ state: { key: r.key } }, opt || {}));
     card.dataset.key = r.key; loadThumbs();
   }
   function roomEdit(r) {
@@ -819,14 +836,16 @@ function mount(el, data, opts) {
     show("redit", head("Editar lugar", esc(r.name), true) + `<div class="mpx-bd">
       <label class="fld"><span>¿En qué lugar del plano está?</span><select data-v="fp">${placeOptions(r)}</select></label>
       <h4>Planta</h4><div class="seg2" role="group" aria-label="Planta"><button type="button" data-p="0" aria-pressed="${inf.p === 1 ? "false" : "true"}">Planta baja</button><button type="button" data-p="1" aria-pressed="${inf.p === 1 ? "true" : "false"}">Planta alta</button></div>
-      <label class="fld"><span>Referencia para encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: segunda puerta a la izquierda, junto a las escaleras; puerta azul">${esc(inf.ref || "")}</textarea></label></div>
+      <label class="fld"><span>Referencia para encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: segunda puerta a la izquierda, junto a las escaleras; puerta azul">${esc(inf.ref || "")}</textarea></label>
+      <label class="fld"><span>Encargado o a quién preguntar (opcional)</span><input type="text" maxlength="60" data-v="enc" value="${esc(inf.enc || "")}" placeholder="Ej.: Lic. Pérez, jefa de oficina"></label>
+      <label class="fld"><span>Acceso (opcional)</span><input type="text" maxlength="100" data-v="acc" value="${esc(inf.acc || "")}" placeholder="Ej.: cerrado con llave, pedirla en Servicios escolares"></label></div>
       <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="rsave">Guardar</button></div>`, { push: true, state: { key: r.key } });
     card.dataset.key = r.key;
   }
   function roomSave() {
     const k = card.dataset.key, fp = card.querySelector('[data-v="fp"]').value, ref = card.querySelector('[data-v="ref"]').value.trim().slice(0, 220), p = card.querySelector("[data-p][aria-pressed=true]").dataset.p === "1" ? 1 : 0;
     if (fp === "auto") delete plan.sec[k]; else plan.sec[k] = fp; delete plan.room[k];
-    const o = Object.assign({}, info(k)); if (ref) o.ref = ref; else delete o.ref; if (p) o.p = 1; else delete o.p;
+    const o = Object.assign({}, info(k)); if (ref) o.ref = ref; else delete o.ref; if (p) o.p = 1; else delete o.p; readExtra(o);
     if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
     savePlan(); rebuild(); updHint(); toast("Lugar guardado"); st.stack.pop(); const r = M.rooms.get(k); if (r) openRoom(r, true, { keep: true });
   }
@@ -895,10 +914,14 @@ function mount(el, data, opts) {
     const fps = M.fps.filter((b) => b.secs.length || b.rooms.length).sort((a, b) => fpName(a.id).localeCompare(fpName(b.id), "es", { numeric: true }));
     const empty = M.fps.filter((b) => !b.secs.length && !b.rooms.length);
     const rows = fps.map((b) => { const pct = b.n ? Math.round(((b.si + b.no) / b.n) * 100) : 0; return `<button type="button" class="bh" data-fp="${b.id}"><span class="ico" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(120,230,190,.12)">🏫</span><b>${esc(fpName(b.id))}${fpSub(b.id) ? ` <small>${esc(fpSub(b.id))}</small>` : ""}</b><small>${b.n ? pct + "% revisado" : ""}</small></button>` + b.secs.map((P) => `<button type="button" class="it" data-sec="${P.sid}"><span class="ico">${SEC_ICO[P.kind] || "📍"}</span><span>${esc(P.name)}<small>${esc(info(P.key).ref || P.areas.map((a) => a.name).slice(0, 2).join(", "))}</small></span><small>${P.n ? nf(P.n) : ""}</small></button>`).join("") + b.extra.map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("") + b.rooms.slice().sort((a, c) => a.name.localeCompare(c.name, "es")).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}<small>${b.up ? pisoTxt(r.key) : ""}${b.up && info(r.key).ref ? " · " : ""}${esc(info(r.key).ref || "")}</small></span><small>${nf(r.n)}</small></button>`).join(""); }).join("");
-    const pois = plan.poi.slice().sort((a, b) => (a.t + a.n).localeCompare(b.t + b.n, "es")).map((p) => { const ty = POI[p.t] || POI.otro; return `<button type="button" class="it" data-poi="${esc(p.id)}"><span class="ico">${ty.e}</span><span>${esc(p.n || ty.n)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span></button>`; }).join("");
+    const reps = openReports(), solved = plan.poi.filter((p) => p.t === "reporte" && p.estado === "resuelto").length;
+    const rec = recents().map((x) => `<button type="button" class="it" data-rk="${esc(x.k)}" data-rid="${esc(x.id)}"><span class="ico">🕘</span><span>${esc(x.t)}</span></button>`).join("");
+    const pois = plan.poi.filter((p) => p.t !== "reporte").sort((a, b) => (a.t + a.n).localeCompare(b.t + b.n, "es")).map((p) => { const ty = POI[p.t] || POI.otro; return `<button type="button" class="it" data-poi="${esc(p.id)}"><span class="ico">${ty.e}</span><span>${esc(p.n || ty.n)}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span></button>`; }).join("");
     const stg = M.stage.map((b) => `<button type="button" class="it" data-stage="${esc(b.z)}"><em style="background:#f1c04b"></em><span>${esc(b.name)}</span><small>${nf(b.rooms.length)} lugares</small></button>`).join("");
     show("dir", head("Lugares del plantel", `${nf(M.rooms.size)} áreas · ${nf(fps.length)} edificios con contenido`) + `<div class="mpx-bd">
       <div class="mpx-act" style="padding:8px 6px 4px"><button type="button" class="blue" data-a="tour">${IC.route}Ruta de revisión</button><button type="button" class="sec" data-a="poiadd">${IC.pin}Agregar punto</button><button type="button" class="sec" data-a="png">${IC.dl}Descargar plano</button></div>
+      ${rec ? `<h4>Visitados hace poco</h4>${rec}` : ""}
+      <h4>Reportes abiertos${reps.length ? " (" + reps.length + ")" : ""}</h4>${reps.length ? reps.map((p) => `<button type="button" class="it" data-poi="${esc(p.id)}"><span class="ico">⚠️</span><span>${esc(p.n || "Reporte")}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span></button>`).join("") : `<p style="font-size:13px;color:rgba(200,235,222,.7)">No hay problemas reportados${solved ? " (" + solved + " resueltos)" : ""}. Para reportar uno, abre el salón y toca «Reportar».</p>`}
       <h4>Puntos útiles</h4><button type="button" class="it" data-a="gate"><span class="ico">🚶</span><span>Entrada principal<small>Sobre la avenida, junto al estacionamiento</small></span></button>${pois || `<p style="font-size:13px;color:rgba(200,235,222,.7)">Agrega baños, bebederos, escaleras, salidas o el punto de reunión con «Agregar punto».</p>`}
       ${rows ? `<h4>Edificios y sus lugares</h4>${rows}` : ""}
       ${empty.length ? `<h4>Edificios sin datos todavía</h4>${empty.map((b) => `<button type="button" class="it" data-fp="${b.id}"><span class="ico">🏚️</span><span>${esc(fpName(b.id))}</span></button>`).join("")}` : ""}
@@ -908,7 +931,7 @@ function mount(el, data, opts) {
   /* ---------- cómo llegar ---------- */
   function goTo(kind, key) {
     let target, name, extra = [], fpid = null, center;
-    if (kind === "sec") { const P = M.secs.get(key); if (!P) return; fpid = P.fp.id; target = { rect: P.fp.f.r }; name = P.name; center = ctr(P.box); extra.push(`Está en ${fpName(P.fp.id)}.`); if (info(P.key).p === 1) extra.push("Sube a la planta alta."); if (info(P.key).ref) extra.push("Referencia: " + info(P.key).ref); }
+    if (kind === "sec") { const P = M.secs.get(key); if (!P) return; fpid = P.fp.id; target = { rect: P.fp.f.r }; name = P.name; center = ctr(P.box); extra.push(`Está en ${fpName(P.fp.id)}.`); if (info(P.key).p === 1) extra.push("Sube a la planta alta."); if (info(P.key).ref) extra.push("Referencia: " + info(P.key).ref); if (info(P.key).acc) extra.push("Acceso: " + info(P.key).acc); if (info(P.key).enc) extra.push("Pregunta por " + info(P.key).enc + "."); }
     else if (kind === "room") { const r = M.rooms.get(key); if (!r || !r.fp) return; fpid = r.fp.id; target = { rect: r.fp.f.r }; name = r.name; center = ctr(r.box); if (r.secP) { extra.push(`Está en ${r.secP.name}, ${fpName(r.fp.id)}.`); if (info(r.secP.key).ref) extra.push("Referencia: " + info(r.secP.key).ref); } if ((r.fp.up || r.secP) && info(r.key).p === 1) extra.push("Sube a la planta alta."); if (info(r.key).ref) extra.push("Referencia: " + info(r.key).ref); }
     else if (kind === "fp") { const b = M.fpMap.get(key); if (!b) return; fpid = key; target = { rect: b.f.r }; name = fpName(key); center = ctr(b.f.r); }
     else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return; target = { pt: [p.x, p.y] }; name = p.n || (POI[p.t] || POI.otro).n; center = [p.x, p.y]; if (p.nota) extra.push(p.nota); }
@@ -1054,8 +1077,9 @@ function mount(el, data, opts) {
   /* ---------- puntos útiles ---------- */
   function openPoi(p, opt) {
     st.selP = p.id; st.sel = null; st.selB = null; need(); const ty = POI[p.t] || POI.otro;
-    show("poi", head(`${ty.e} ${p.n || ty.n}`, esc(ty.n)) + `<div class="mpx-bd">${p.nota ? `<div class="ref">${esc(p.nota)}</div>` : ""}<h4>Fotos</h4>${photoStrip("p" + p.id.replace(/[^a-z0-9]/g, "").slice(0, 15), p.n || ty.n)}</div>
-      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="poiedit">${IC.edit}Editar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id: p.id } }, opt || {}));
+    const fecha = (t) => t ? new Date(t).toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : "";
+    show("poi", head(`${ty.e} ${p.n || ty.n}`, esc(ty.n) + (p.t === "reporte" ? ` · ${p.estado === "resuelto" ? "resuelto" : "abierto"}${p.creado ? " desde el " + fecha(p.creado) : ""}${p.by ? " · " + esc(p.by) : ""}` : "")) + `<div class="mpx-bd">${p.nota ? `<div class="ref">${esc(p.nota)}</div>` : ""}<h4>Fotos</h4>${photoStrip("p" + p.id.replace(/[^a-z0-9]/g, "").slice(0, 15), p.n || ty.n)}</div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${p.t === "reporte" && p.estado !== "resuelto" ? `<button type="button" data-a="poidone">✓ Marcar resuelto</button>` : ""}<button type="button" class="sec" data-a="poiedit">${IC.edit}Editar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id: p.id } }, opt || {}));
     card.dataset.poi = p.id; loadThumbs(); lookAt(p.x, p.y, 0, Math.max(cam.scale, 2.4));
   }
   function poiForm(p) {
@@ -1063,7 +1087,8 @@ function mount(el, data, opts) {
     show("poiform", head(p ? "Editar punto" : "Nuevo punto", p ? "" : st.addPoi && st.addPoi.pt ? "Ya marcaste el lugar. Elige qué es." : "Toca en el mapa dónde está.", true) + `<div class="mpx-bd">
       <div class="pois" role="group" aria-label="Tipo de punto">${Object.entries(POI).map(([k, v]) => `<button type="button" data-pt="${k}" aria-pressed="${k === t ? "true" : "false"}"><span>${v.e}</span>${esc(v.n)}</button>`).join("")}</div>
       <label class="fld"><span>Nombre (opcional)</span><input type="text" maxlength="40" data-v="pn" value="${esc((p && p.n) || "")}" placeholder="Ej.: Baños de mujeres"></label>
-      <label class="fld"><span>Nota (opcional)</span><textarea data-v="pnota" maxlength="200" placeholder="Ej.: al fondo del pasillo, junto al edificio blanco">${esc((p && p.nota) || "")}</textarea></label></div>
+      <label class="fld"><span>${t === "reporte" ? "¿Qué pasa?" : "Nota (opcional)"}</span><textarea data-v="pnota" maxlength="200" placeholder="${t === "reporte" ? "Ej.: silla rota; proyector sin cable; puerta no cierra" : "Ej.: al fondo del pasillo, junto al edificio blanco"}">${esc((p && p.nota) || "")}</textarea></label>
+      <div data-estado ${t === "reporte" ? "" : "hidden"}><h4>Estado</h4><div class="seg2" role="group" aria-label="Estado del reporte"><button type="button" data-es="abierto" aria-pressed="${p && p.estado === "resuelto" ? "false" : "true"}">Abierto</button><button type="button" data-es="resuelto" aria-pressed="${p && p.estado === "resuelto" ? "true" : "false"}">Resuelto</button></div></div></div>
       <div class="mpx-act">${p ? `<button type="button" class="bad" data-a="poidel">Borrar</button>` : ""}<button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="poisave"${!p && !(st.addPoi && st.addPoi.pt) ? " disabled" : ""}>Guardar</button></div>`, st.cardKind === "poiform" ? { keep: true, state: { id: p ? p.id : "" } } : { push: true, state: { id: p ? p.id : "" } });
     card.dataset.poi = p ? p.id : "";
   }
@@ -1072,6 +1097,7 @@ function mount(el, data, opts) {
     let p = id ? plan.poi.find((x) => x.id === id) : null;
     if (!p) { if (!st.addPoi || !st.addPoi.pt) return; p = { id: uid().slice(0, 12), x: Math.round(st.addPoi.pt[0] * 10) / 10, y: Math.round(st.addPoi.pt[1] * 10) / 10 }; plan.poi.push(p); }
     p.t = t; if (n) p.n = n; else delete p.n; if (nota) p.nota = nota; else delete p.nota; p.at = Date.now();
+    if (t === "reporte") { const es = card.querySelector("[data-es][aria-pressed=true]"); p.estado = es ? es.dataset.es : "abierto"; if (!p.creado) p.creado = Date.now(); if (opts.user) p.by = opts.user; } else delete p.estado;
     st.addPoi = null; savePlan(); toast("Punto guardado"); st.stack = []; openPoi(p);
   }
 
@@ -1277,7 +1303,10 @@ function mount(el, data, opts) {
     if (m) { st.mode = m; root.querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.m === m ? "true" : "false")); legend(); need(); return; }
     if (b.dataset.fl) { setFloor(b.dataset.fl); return; }
     if (b.dataset.p) { card.querySelectorAll("[data-p]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); return; }
-    if (b.dataset.pt) { card.querySelectorAll("[data-pt]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); if (st.addPoi) st.addPoi.t = b.dataset.pt; return; }
+    if (b.dataset.pt) { card.querySelectorAll("[data-pt]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); if (st.addPoi) st.addPoi.t = b.dataset.pt; const es = card.querySelector("[data-estado]"); if (es) es.hidden = b.dataset.pt !== "reporte"; return; }
+    if (b.dataset.es) { card.querySelectorAll("[data-es]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); return; }
+    if (b.dataset.ri != null && res._r) { const x = res._r[+b.dataset.ri]; res.hidden = true; inp.blur(); if (x) api.focus(x.k, x.id); return; }
+    if (b.dataset.rk) { api.focus(b.dataset.rk, b.dataset.rid); return; }
     if (b.dataset.i != null && res._o) { choose(res._o[+b.dataset.i]); return; }
     if (b.dataset.per) { personCard(b.dataset.per, { push: true }); return; }
     if (b.dataset.it) { if (opts.onOpen) opts.onOpen("item", b.dataset.it); return; }
@@ -1294,6 +1323,11 @@ function mount(el, data, opts) {
     else if (a === "area") { if (opts.onOpen && card.dataset.key != null) opts.onOpen("area", card.dataset.key); }
     else if (a === "per") { if (opts.onOpen && card.dataset.per) opts.onOpen("per", card.dataset.per); }
     else if (a === "go") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") goTo("sec", s.sid); else if (s.kind === "room") goTo("room", s.key); else if (s.kind === "fp") goTo("fp", s.id); else if (s.kind === "poi") goTo("poi", s.id); }
+    else if (a === "mic") listen();
+    else if (a === "pend") { st.onlyPend = !st.onlyPend; b.setAttribute("aria-pressed", st.onlyPend ? "true" : "false"); b.style.background = st.onlyPend ? "#f1c04b" : "rgba(8,26,24,.82)"; b.style.color = st.onlyPend ? "#2a1d00" : ""; toast(st.onlyPend ? "Se resalta solo lo que falta revisar" : "Se ve todo"); need(); }
+    else if (a === "scan") { if (opts.scan && b.dataset.k != null) opts.scan(b.dataset.k); }
+    else if (a === "report") { const s = JSON.parse(card.dataset.state || "{}"); let c = null, nm = ""; if (s.kind === "sec") { const P = M.secs.get(s.sid); if (P) { c = ctr(P.box); nm = P.name; } } else if (s.kind === "room") { const r = M.rooms.get(s.key); if (r && r.box) { c = ctr(r.box); nm = r.name; } } if (!c) return; st.addPoi = { pt: [c[0] + (Math.random() - 0.5) * 6, c[1] + (Math.random() - 0.5) * 6], t: "reporte", nm }; poiForm(null); const n = card.querySelector('[data-v="pn"]'); if (n && !n.value) n.value = "Problema en " + nm; }
+    else if (a === "poidone") { const p = plan.poi.find((x) => x.id === card.dataset.poi); if (p) { p.estado = "resuelto"; p.resuelto = Date.now(); savePlan(); toast("Reporte resuelto"); closeCard(); } }
     else if (a === "navgo") navStart();
     else if (a === "preview") { if (st.prev) stopPreview(); else preview(); }
     else if (a === "navend") navEnd();
@@ -1339,6 +1373,15 @@ function mount(el, data, opts) {
     const t = e.target;
     if (t.dataset.stagez) { if (!t.value) return; const z = t.dataset.stagez; for (const k of Object.keys(plan.asg)) plan.asg[k] = plan.asg[k].filter((x) => x !== z); (plan.asg[t.value] = plan.asg[t.value] || []).push(z); savePlan(); rebuild(); openFp(t.value); updHint(); toast("Grupo ubicado"); }
   });
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (SR) $q('[data-a="mic"]').hidden = false;
+  function listen() {
+    if (!SR) return; let rec; try { rec = new SR(); } catch (e) { return; } const btn = $q('[data-a="mic"]');
+    rec.lang = "es-MX"; rec.interimResults = true; rec.maxAlternatives = 1; btn.style.color = "#ff6a6a"; inp.placeholder = "Te escucho…";
+    rec.onresult = (e) => { const t = [...e.results].map((x) => x[0].transcript).join(" ").replace(/^(d[oó]nde (est[aá]|queda)|ll[eé]vame a|busca(r)?)\s+/i, "").replace(/[¿?¡!.]/g, "").trim(); inp.value = t; search(t); if (e.results[e.results.length - 1].isFinal && res._o && res._o.length === 1) choose(res._o[0]); };
+    rec.onend = () => { btn.style.color = ""; inp.placeholder = "¿A dónde vas? Salón, persona o marbete"; };
+    try { rec.start(); } catch (e) { rec.onend(); }
+  }
+  inp.addEventListener("focus", () => { if (inp.value.trim()) return; const r = recents(); if (!r.length) return; res.innerHTML = `<button type="button" disabled style="min-height:30px"><span><small>Visitados hace poco</small></span></button>` + r.map((x, i) => `<button type="button" data-ri="${i}"><i>🕘</i><span><b>${esc(x.t)}</b></span></button>`).join(""); res._r = r; res.hidden = false; });
   let qt = 0; inp.addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(() => search(inp.value), 120); });
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && res._o && res._o[0]) { e.preventDefault(); choose(res._o[0]); } });
 

@@ -1417,7 +1417,7 @@ async function openScan(mode) {
   pushLayer("scan", closeScan);
   $("st").textContent = mode === "room" ? scase(SC.name) : mode === "inv" ? tcase(SC.name) : "Consultar un marbete";
   $("ss").textContent = mode === "room" ? "Escanea los marbetes de este salón, sean de quien sean" : mode === "inv" ? "Escanea los marbetes de este resguardo" : "Escanea para ver de quién es";
-  $("shist").hidden = true; $("shist").innerHTML = "";
+  $("shist").hidden = true; $("shist").innerHTML = ""; $("spend").hidden = true; $("spend").innerHTML = ""; SC.seen = new Map(); SC.aimN = 0;
   scanProg(); scanHint();
   try { SC.wake = await navigator.wakeLock?.request("screen"); } catch (e) { SC.wake = null; }
   if (!navigator.mediaDevices?.getUserMedia) { scanFail("Este navegador no permite usar la cámara."); return; }
@@ -1449,8 +1449,20 @@ let resT = 0;
 function resumeScanSoon() { clearTimeout(resT); resT = setTimeout(() => { SC.paused = false; if (!$("scan").hidden) scanProg(); }, 350); }
 $("sx").onclick = () => closeLayer("scan");
 $("skey").onclick = () => keyEntry();
+$("sphoto").onclick = () => takeScanPhoto();
+$("sprog").onclick = () => scanPending("");
+$("sprog").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); scanPending(""); } };
+/* pellizcar para acercar y doble toque para 2× (si la cámara tiene zoom) */
+(() => {
+  const el = $("scan"), pts = new Map(); let d0 = 0, z0 = 1, lastTap = 0, pend = 0;
+  const skip = (t) => t.closest("button, .sc-card, .sc-pend, .sc-top, input");
+  el.addEventListener("pointerdown", (e) => { if (skip(e.target)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); z0 = SC.zoom || 1; } });
+  el.addEventListener("pointermove", (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2 && d0 && SC.zoomMax > 1.05) { const [a, b] = [...pts.values()], z = z0 * (Math.hypot(a[0] - b[0], a[1] - b[1]) / d0); clearTimeout(pend); pend = setTimeout(() => setZoom(z), 40); } });
+  const up = (e) => { if (!pts.has(e.pointerId)) return; const was = pts.size; pts.delete(e.pointerId); if (was === 1 && !d0) { const n = Date.now(); if (n - lastTap < 320 && SC.zoomMax > 1.05) { setZoom(SC.zoom > 1.05 ? 1 : Math.min(2, SC.zoomMax)); FX.hit("tap"); lastTap = 0; } else lastTap = n; } if (!pts.size) d0 = 0; };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+})();
 $("storch").onclick = async () => { try { SC.torch = !SC.torch; await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: SC.torch }] }); $("storch").classList.toggle("on", SC.torch); FX.hit("tap"); } catch (e) {} };
-$("szoom").onclick = async () => { try { SC.zoom = SC.zoom > 1 ? 1 : Math.min(2, SC.zoomMax); await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: SC.zoom }] }); $("szoom").textContent = SC.zoom + "×"; $("szoom").classList.toggle("on", SC.zoom > 1); FX.hit("tap"); } catch (e) {} };
+$("szoom").onclick = () => { setZoom(SC.zoom > 1.05 ? 1 : Math.min(2, SC.zoomMax)); FX.hit("tap"); };
 document.addEventListener("visibilitychange", async () => {
   if ($("scan").hidden) return;
   if (document.hidden) { SC.run = false; clearTimeout(SC.timer); }
@@ -1488,6 +1500,66 @@ function grab(pass) {
   if (pass === "c") { const d = img.data; let t = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97) { t += d[i] + d[i + 1] + d[i + 2]; n++; } scanLight(t / (n * 3)); }
   return { img, ox: sx, oy: sy, k, pass };
 }
+// el lector ve un QR pero no lo descifra: se dice qué hacer (o se acerca solo si la cámara tiene zoom)
+function scanAim(d) {
+  if (!d || !d.seen) { SC.aimN = Math.max(0, (SC.aimN || 0) - 1); return; }
+  SC.aimN = (SC.aimN || 0) + 1; if (SC.aimN < 7 || Date.now() - (SC.aimAt || 0) < 3200) return;
+  const t = $("stip"); if (!t || !t.hidden) return;
+  let msg;
+  if (d.span > 0.8) msg = "Aléjate un poco: el código no cabe completo";
+  else if (d.ms < 3.2) { if (SC.zoomMax > 1.4 && SC.zoom < 2) { setZoom(Math.min(2, SC.zoomMax)); msg = "Acerqué la imagen para leer mejor"; } else msg = "Acércate un poco al marbete"; }
+  else msg = (SC.aimK = (SC.aimK || 0) + 1) % 2 ? "Mantén el celular quieto un momento" : "Si brilla, inclina un poco el celular";
+  SC.aimAt = Date.now(); SC.aimN = 0; t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; t.textContent = "Acomoda el QR dentro del recuadro"; }, 2400);
+}
+async function setZoom(z) {
+  if (!SC.stream) return; z = Math.max(1, Math.min(SC.zoomMax || 1, z)); SC.zoom = z;
+  try { await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: z }] }); } catch (e) {}
+  $("szoom").textContent = (Math.round(z * 10) / 10) + "×"; $("szoom").classList.toggle("on", z > 1.05);
+}
+/* foto nítida: la cámara del celular toma la foto a máxima resolución y se busca el QR en varias partes de la imagen */
+let photoW = null;
+function photoJob(img, sx, sy, sw, sh, max) {
+  return new Promise((ok) => {
+    const k = Math.min(1, max / Math.max(sw, sh)), w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+    const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h);
+    if (!photoW) { try { photoW = new Worker("qrworker.js"); } catch (e) { photoW = false; } }
+    if (!photoW) { ok(window.QRDec ? window.QRDec.decode(d) : null); return; }
+    const id = Math.random(); const on = (e) => { if (e.data.id !== id) return; photoW.removeEventListener("message", on); ok(e.data.txt); };
+    photoW.addEventListener("message", on); photoW.postMessage({ id, w, h, buf: d.data.buffer, ox: 0, oy: 0, k: 1 }, [d.data.buffer]);
+  });
+}
+async function scanFromPhoto(file) {
+  $("sres").innerHTML = `<div class="sc-res r-info"><div class="sc-busy"><i></i><span><b>Buscando el QR en la foto…</b><br><small>Esto tarda unos segundos</small></span></div></div>`;
+  let img;
+  try { img = await createImageBitmap(file); } catch (e) { img = await new Promise((ok, bad) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = u; }).catch(() => null); }
+  if (!img) { scanPhotoFail(); return; }
+  const W = img.width, H = img.height, m = Math.min(W, H), jobs = [[W / 2 - m * 0.3, H / 2 - m * 0.3, m * 0.6, m * 0.6, 1100], [W / 2 - m * 0.45, H / 2 - m * 0.45, m * 0.9, m * 0.9, 1400], [0, 0, W, H, 1600], [W / 2 - m * 0.18, H / 2 - m * 0.18, m * 0.36, m * 0.36, 900]];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) jobs.push([(W * i) / 4, (H * j) / 4, W / 2, H / 2, 1200]);
+  for (const [sx, sy, sw, sh, mx] of jobs) {
+    const txt = await photoJob(img, Math.max(0, sx), Math.max(0, sy), Math.min(sw, W), Math.min(sh, H), mx);
+    if (txt && C.parseCode(txt)) { SC.seen && SC.seen.delete(C.findTok(C.parseCode(txt)) || "x" + C.parseCode(txt)); FX.hit("ok"); onCode(txt, "qr_code", true); resumeScanSoon(); return; }
+  }
+  scanPhotoFail();
+}
+function scanPhotoFail() {
+  $("sres").innerHTML = `<div class="sc-res r-err"><div class="rhead"><span class="rico">${ic("x")}</span><span class="t"><b>No encontré un QR en la foto</b><small>Acércate para que el marbete ocupe buena parte de la foto y que no tenga reflejo.</small></span></div><div class="row"><button class="btn pri" type="button" data-act="sphoto">${ic("camera")}Otra foto</button><button class="btn" type="button" data-act="key">${ic("kbd")}Teclear número</button></div></div>`;
+  resumeScanSoon();
+}
+function takeScanPhoto() {
+  const f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.setAttribute("capture", "environment");
+  pauseScan(); f.onchange = () => { const x = f.files && f.files[0]; if (x) scanFromPhoto(x); else resumeScanSoon(); };
+  window.addEventListener("focus", () => { if (!f.files || !f.files.length) resumeScanSoon(); }, { once: true }); f.click();
+}
+/* lo que falta por revisar, sin salir del escáner */
+function scanPending(q) {
+  const p = $("spend"); if ((SC.mode !== "inv" && SC.mode !== "room") || !S.inv) return;
+  const sm = SC.mode === "room" ? C.areaSummary(SC.name) : C.summaryOf(SC.name), nz = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const qq = nz(q || ""), list = sm.pend.filter((t) => !qq || nz(mbOf(t) + " " + descOf(t)).includes(qq)).slice(0, 150);
+  if (p.hidden) { p.innerHTML = `<div class="ph"><b>Faltan ${fmtN(sm.pend.length)}</b><button type="button" data-act="spendx" aria-label="Cerrar lista">${ic("x")}</button></div><input type="search" id="spq" placeholder="Buscar en lo que falta" autocomplete="off"><div class="pl"></div>`; p.hidden = false; pauseScan(); p.querySelector("#spq").oninput = (e) => scanPending(e.target.value); }
+  p.querySelector(".ph b").textContent = sm.pend.length ? "Faltan " + fmtN(sm.pend.length) : "¡No falta nada!";
+  p.querySelector(".pl").innerHTML = list.map((t) => `<button type="button" data-act="sitem" data-key="${esc(t)}"><span class="mb">${esc(mbOf(t))}</span><span>${esc(descOf(t))}${SC.mode === "room" ? `<small>${esc(tcase(C.owner(t) || ""))}</small>` : metaOf(t) ? `<small>${esc(metaOf(t))}</small>` : ""}</span></button>`).join("") || `<p style="padding:14px;opacity:.75">${sm.pend.length ? "Nada coincide con la búsqueda." : "Todo está revisado."}</p>`;
+}
 // poca luz: si hay linterna, se sugiere prenderla
 function scanLight(avg) {
   SC.dark = avg < 55 ? (SC.dark || 0) + 1 : 0;
@@ -1511,6 +1583,7 @@ function scanGot(r) {
   if (!r.sync) { clearTimeout(SC.wt); SC.wbusy = false; }
   if (!SC.run || SC.paused) return;
   if (r.txt) { const where = framePos(r.loc ? [r.loc] : null); if (where === "out") misframed(r.txt); else onCode(r.txt, "qr_code", true); }
+  else scanAim(r.diag);
   if (!r.sync) scanJs(); // en cuanto termina uno, ya va por el siguiente cuadro
 }
 // bien puesto = el centro del QR cae dentro del recuadro (con un poco de holgura)
@@ -1537,6 +1610,7 @@ async function tick() {
     const vid = $("vid");
     if (!SC.paused && vid.readyState >= 2) {
       let txt = null, fmt = "qr_code", where = null;
+      if (SC.det && (SC.mode === "inv" || SC.mode === "room")) { try { const all = (await SC.det.detect(vid)).filter((x) => x.format === "qr_code"); const inn = all.filter((q) => { const b = q.boundingBox; return framePos(q.cornerPoints && q.cornerPoints.length ? q.cornerPoints : b ? [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] : null) !== "out"; }); if (inn.length > 1) { for (const q of inn.slice(0, 8)) onCode(q.rawValue, "qr_code", true); SC.timer = setTimeout(tick, 70); return; } } catch (e) {} }
       if (SC.det) { try { const r = await SC.det.detect(vid); const q = r.find((x) => x.format === "qr_code") || r.find((x) => C.findTok(x.rawValue) || C.findBySerial(x.rawValue).length); if (q) { txt = q.rawValue; fmt = q.format || "qr_code"; if (fmt === "qr_code") { const b = q.boundingBox; where = framePos(q.cornerPoints && q.cornerPoints.length ? q.cornerPoints : b ? [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y }, { x: b.x + b.width, y: b.y + b.height }, { x: b.x, y: b.y + b.height }] : null); } } } catch (e) {} }
       if (txt) { if (where === "out") misframed(txt); else onCode(txt, fmt, true); }
       else scanJs(); // el lector propio corre aparte y no espera al siguiente turno
@@ -1547,9 +1621,11 @@ async function tick() {
 function onCode(txt, fmt, framed) {
   if (fmt && fmt !== "qr_code") { const raw = String(txt || "").trim(); if (!C.findTok(raw) && !C.findBySerial(raw).length) return; txt = raw; } // códigos de barras ajenos al inventario se ignoran sin molestar
   const code = fmt && fmt !== "qr_code" ? String(txt) : C.parseCode(txt); if (!code) return;
-  const key = C.findTok(code) || "x" + code;
-  if (SC.last.k === key && Date.now() - SC.last.at < 3000) { SC.last.at = Date.now(); return; }
-  SC.last = { k: key, at: Date.now() };
+  const key = C.findTok(code) || "x" + code, now = Date.now();
+  SC.seen = SC.seen || new Map(); const t0 = SC.seen.get(key);
+  if (t0 && now - t0 < 3000) { SC.seen.set(key, now); SC.last = { k: key, at: now }; return; } // el mismo marbete sigue frente a la cámara
+  SC.seen.set(key, now); if (SC.seen.size > 300) SC.seen = new Map([...SC.seen].slice(-150));
+  SC.last = { k: key, at: now }; SC.aimN = 0;
   if (framed && (!fmt || fmt === "qr_code")) { FX.scan("frame"); lastFrame = Date.now(); const sc = $("scan"); sc.classList.remove("mis"); $("stip") && ($("stip").hidden = true); }
   processCode(code, "scan");
 }
@@ -1557,7 +1633,7 @@ function scanProg() {
   const p = $("sprog"); if (!p) return;
   if ((SC.mode !== "inv" && SC.mode !== "room") || !S.inv) { p.hidden = true; return; }
   const sm = SC.mode === "room" ? C.areaSummary(SC.name) : C.summaryOf(SC.name), tot = sm.own.length, rev = sm.si.length + sm.no.length, pc = pct(rev, tot);
-  if (p.hidden || !p.firstElementChild) { p.innerHTML = ring(pc, "", "") + `<span><b>${fmtN(rev)}</b> de ${fmtN(tot)}</span>`; p.hidden = false; FX.fill(p); }
+  if (p.hidden || !p.firstElementChild) { p.innerHTML = ring(pc, "", "") + `<span><b>${fmtN(rev)}</b> de ${fmtN(tot)} <em>· ver lo que falta</em></span>`; p.hidden = false; FX.fill(p); }
   else { setRing(p.querySelector(".ring"), pc, ""); p.querySelector("b").textContent = fmtN(rev); }
   return sm;
 }
@@ -1667,6 +1743,8 @@ const A = {
   takeit: () => { const b = $("shin"), tok = b.dataset.tok, ctx = b.dataset.ctx; C.move(tok, ctx, ctx); C.markTo(ctx, tok, "si"); FX.hit("stamp"); snack("Trasladado a " + tcase(ctx) + " y marcado ✓", { icon: "swap" }); sheet.redraw(); },
   extra: (el) => { const ctx = !$("scan").hidden ? SC.name : U.cur; C.addExtra(ctx, el.dataset.code); FX.hit("ok"); if (!$("scan").hidden && !$("sheet").open) { $("sres").innerHTML = `<div class="sc-res r-ok"><div class="rhead"><span class="rico">${ic("tag", "draw")}</span><span class="t"><b>Anotado como sobrante</b><small>Marbete ${esc(el.dataset.code)}</small></span></div></div>`; } else { sheet.close(); snack("Sobrante anotado: " + el.dataset.code, { icon: "tag" }); } },
   // escáner
+  sphoto: () => takeScanPhoto(),
+  spendx: () => { $("spend").hidden = true; $("spend").innerHTML = ""; resumeScanSoon(); },
   smap: (el) => { const tok = el.dataset.key; closeScan(); setTimeout(() => mpOpen("item", tok, false), 120); },
   sundo: () => { const r = SC.r; if (!r) return; undoMark(r.ctx, r.tok, r.prev); SC.n = Math.max(0, SC.n - 1); SC.hist = SC.hist.filter((h) => h.tok !== r.tok); $("sres").innerHTML = ""; scanHint(); scanProg(); SC.last = { k: "", at: 0 }; },
   sunmark: () => { const r = SC.r; if (!r) return; const prev = C.getMark(r.ctx, r.tok); C.markTo(r.ctx, r.tok, null); FX.hit("undo"); scanHint(); scanProg(); snack("Marca quitada · " + mbOf(r.tok), { action: "Deshacer", onAction: () => undoMark(r.ctx, r.tok, prev) }); },
@@ -3176,7 +3254,7 @@ new MutationObserver(fadesSoon).observe($("view"), { childList: true, subtree: t
 document.addEventListener("scroll", (e) => { const t = e.target; if (t && t.classList && (t.classList.contains("segc") || t.classList.contains("chips"))) fadeOne(t); }, true);
 addEventListener("resize", fadesSoon);
 $("hb").innerHTML = ic("back"); $("leye").innerHTML = ic("eye"); $("hhelp").innerHTML = ic("help");
-$("sx").innerHTML = ic("x"); $("skey").innerHTML = ic("kbd"); $("storch").innerHTML = ic("torch");
+$("sx").innerHTML = ic("x"); $("skey").innerHTML = ic("kbd"); $("sphoto").innerHTML = ic("camera"); $("storch").innerHTML = ic("torch");
 $("fab").innerHTML = ic("scan");
 document.querySelectorAll(".tab").forEach((t) => { t.insertAdjacentHTML("afterbegin", ic(t.dataset.ic)); });
 document.querySelectorAll("#login .who label").forEach((l) => { l.insertAdjacentHTML("afterbegin", av(l.dataset.n)); });
@@ -3458,7 +3536,9 @@ VIEWS.mapa = {
     if (!window.Mapa) { pg.innerHTML = `<div class="empty">No se pudo cargar el mapa. Cierra y abre la app con internet.</div>`; return; }
     try {
       MP.ctl = Mapa.mount(pg, cbData(), {
-        start: MP.pending, no: [2], motion: FX.motion, nf: fmtN, plan: mpPlan(), onPlan: mpSave, link: (kind, key) => location.origin + "/#/mapa?" + new URLSearchParams({ k: kind, v: key }).toString(),
+        start: MP.pending, no: [2], motion: FX.motion, nf: fmtN, plan: mpPlan(), onPlan: mpSave,
+        user: typeof S.user === "string" ? S.user : "",
+        scan: (key) => { go("room", key); setTimeout(() => openScan("room"), 380); }, link: (kind, key) => location.origin + "/#/mapa?" + new URLSearchParams({ k: kind, v: key }).toString(),
         fotoGet: async (bid, id) => URL.createObjectURL(await (await C.api("mapa-foto-get", { bid, id })).blob()),
         fotoPut: async (bid, data) => { const id = mpFid(); await C.api("mapa-foto-put", { bid, id, data }); return id; },
         onOpen: (kind, key) => { if (kind === "per") go("per", key); else if (kind === "area") go("room", key); else if (kind === "item") openItem(key, ""); },

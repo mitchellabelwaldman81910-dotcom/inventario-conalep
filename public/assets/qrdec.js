@@ -292,6 +292,7 @@ let CUR=null; // imagen en gris de la lectura en curso (para leer los módulos c
     }
     return null;
   }
+  let DIAG={t:0,ms:0,span:0,w:0}; // por qué no se pudo leer: ¿se vio el QR? ¿qué tan grande?
   function decodeBin(bin,w,h){
     let cands=findFinders(bin,w,h);
     let c=cands.filter(k=>k.n>=3);if(c.length<3)c=cands.filter(k=>k.n>=2);if(c.length<3)c=cands;
@@ -310,6 +311,7 @@ let CUR=null; // imagen en gris de la lectura en curso (para leer los módulos c
       triples.push({a,o,score:Math.abs(cosv)+Math.abs(da-db)/Math.max(da,db)-0.1*(P[0].n+P[1].n+P[2].n)/Math.max(1,c[0].n)});
     }
     triples.sort((x,y)=>x.score-y.score);
+    if(triples.length){const t=triples[0],ms=(t.a.ms+t.o[0].ms+t.o[1].ms)/3,sp=Math.max(Math.hypot(t.o[0].x-t.a.x,t.o[0].y-t.a.y),Math.hypot(t.o[1].x-t.a.x,t.o[1].y-t.a.y));if(!DIAG.t||ms>DIAG.ms){DIAG.t=1;DIAG.ms=ms;DIAG.span=sp;DIAG.w=w;}}
     for(const t of triples.slice(0,6)){
       let [p,q]=t.o;
       const cross=(p.x-t.a.x)*(q.y-t.a.y)-(p.y-t.a.y)*(q.x-t.a.x);
@@ -328,7 +330,7 @@ let CUR=null; // imagen en gris de la lectura en curso (para leer los módulos c
   }
   // centro aproximado del último QR leído (en píxeles de la imagen), para saber si quedó dentro del recuadro
   let lastLoc=null;
-  return{decode:(img,o)=>{lastLoc=null;return decode(img,o)},loc:()=>lastLoc,_rs:rsCorrect,_decodeMatrix:decodeMatrix};
+  return{decode:(img,o)=>{lastLoc=null;DIAG={t:0,ms:0,span:0,w:0};return decode(img,o)},loc:()=>lastLoc,diag:()=>DIAG,_rs:rsCorrect,_decodeMatrix:decodeMatrix};
 })();
 if(typeof module!=="undefined")module.exports=QRDec;
 if(typeof window!=="undefined")window.QRDec=QRDec;

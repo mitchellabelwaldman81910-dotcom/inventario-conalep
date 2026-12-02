@@ -751,6 +751,7 @@ svg.heat{width:100%;height:auto;max-width:900px}
 @keyframes laser{from{top:10%}to{top:90%}}
 .sc-top{position:absolute;top:16px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;color:#fff}
 .sc-top .ib{background:rgba(0,0,0,.45);color:#fff;width:46px;height:46px}
+.scan .sc-acts{position:absolute;left:0;right:0;bottom:78px;display:flex;justify-content:center;gap:8px}.scan .sc-acts .btn{background:rgba(255,255,255,.92);color:#111}
 .sc-msg{position:absolute;bottom:32px;left:16px;right:16px;text-align:center;color:#fff;font-weight:700;text-shadow:0 1px 4px #000}
 
 /* ---------- crédito ---------- */

@@ -414,15 +414,37 @@ S.handleCode = (code) => {
 };
 S.scan = async () => {
   if (scanEl) return;
-  scanEl = h(`<div class="scan" role="dialog" aria-label="Escanear QR"><video playsinline muted autoplay></video><div class="sc-fr"><i></i><i></i><i></i><i></i><span class="ls"></span></div><div class="sc-top"><b>Apunta al QR del marbete</b><button class="ib" type="button" aria-label="Cerrar">${icon("x")}</button></div><div class="sc-msg">Abriendo la cámara…</div></div>`);
+  scanEl = h(`<div class="scan" role="dialog" aria-label="Escanear QR"><video playsinline muted autoplay></video><div class="sc-fr"><i></i><i></i><i></i><i></i><span class="ls"></span></div><div class="sc-top"><b>Apunta al QR del marbete</b><button class="ib" type="button" aria-label="Cerrar">${icon("x")}</button></div><div class="sc-msg">Abriendo la cámara…</div><div class="sc-acts"><button class="btn" type="button" data-sp>${icon("camera")}Leer desde una foto</button><input type="file" accept="image/*" hidden></div></div>`);
   document.body.appendChild(scanEl);
   const msg = $(".sc-msg", scanEl), video = $("video", scanEl);
   const stop = () => { cancelAnimationFrame(scanRaf); scanStream && scanStream.getTracks().forEach((t) => t.stop()); scanStream = null; scanEl && scanEl.remove(); scanEl = null; removeEventListener("keydown", esck); };
   const esck = (e) => { if (e.key === "Escape") stop(); };
   addEventListener("keydown", esck);
   $(".ib", scanEl).onclick = stop;
-  try { scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false }); }
-  catch (e) { msg.textContent = "No se pudo abrir la cámara. Revisa el permiso del navegador o usa un lector USB."; return; }
+  // leer el QR desde una foto (botón, arrastrar o pegar): sirve con cámaras malas o marbetes difíciles
+  const fileIn = $("input[type=file]", scanEl);
+  const fromImage = async (blob) => {
+    if (!blob) return; msg.textContent = "Buscando el QR en la foto…";
+    if (!window.QRDec) await F.load("assets/qrdec.js", "QRDec").catch(() => {});
+    let img; try { img = await createImageBitmap(blob); } catch (e) { msg.textContent = "No se pudo abrir esa imagen."; return; }
+    const W = img.width, H = img.height, m = Math.min(W, H), c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+    const jobs = [[W / 2 - m * 0.3, H / 2 - m * 0.3, m * 0.6, m * 0.6, 1100], [W / 2 - m * 0.45, H / 2 - m * 0.45, m * 0.9, m * 0.9, 1400], [0, 0, W, H, 1600]];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) jobs.push([(W * i) / 4, (H * j) / 4, W / 2, H / 2, 1200]);
+    for (const [sx, sy, sw, sh, mx] of jobs) {
+      const k = Math.min(1, mx / Math.max(sw, sh)), w = Math.round(sw * k), hh = Math.round(sh * k); c.width = w; c.height = hh; g.drawImage(img, Math.max(0, sx), Math.max(0, sy), sw, sh, 0, 0, w, hh);
+      await new Promise((r) => setTimeout(r, 0));
+      const txt = window.QRDec && window.QRDec.decode(g.getImageData(0, 0, w, hh));
+      if (txt) { stop(); S.handleCode(String(txt)); return; }
+    }
+    msg.textContent = "No encontré un QR en esa foto. Prueba con una más cercana y sin reflejo.";
+  };
+  $("[data-sp]", scanEl).onclick = () => fileIn.click();
+  fileIn.onchange = () => fromImage(fileIn.files && fileIn.files[0]);
+  scanEl.addEventListener("dragover", (e) => e.preventDefault());
+  scanEl.addEventListener("drop", (e) => { e.preventDefault(); fromImage(e.dataTransfer.files && e.dataTransfer.files[0]); });
+  scanEl.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])][0]; if (f) fromImage(f); });
+  try { scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+  catch (e) { msg.textContent = "No se pudo abrir la cámara. Usa «Leer desde una foto» o un lector USB."; return; }
   video.srcObject = scanStream; await video.play().catch(() => {});
   msg.textContent = "Buscando un código QR…";
   let det = null; if ("BarcodeDetector" in window) { try { det = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) {} }
@@ -434,8 +456,12 @@ S.scan = async () => {
     let sx = 0, sy = 0, sw = vw, sh = vh, k = Math.min(1, 900 / Math.max(vw, vh));
     if (pass++ % 2 === 0) { const side = Math.min(vw, vh) * 0.8; sx = (vw - side) / 2; sy = (vh - side) / 2; sw = sh = side; k = Math.min(1, 700 / side); }
     const w = Math.round(sw * k), hh = Math.round(sh * k); cv.width = w; cv.height = hh; cx.drawImage(video, sx, sy, sw, sh, 0, 0, w, hh);
-    const d = cx.getImageData(0, 0, w, hh); return window.QRDec.decode({ data: d.data, width: w, height: hh });
+    const d = cx.getImageData(0, 0, w, hh), txt = window.QRDec.decode({ data: d.data, width: w, height: hh });
+    // ayuda para apuntar: el lector vio un QR pero no lo pudo leer
+    if (!txt && window.QRDec.diag) { const dg = window.QRDec.diag(); seen = dg && dg.t ? seen + 1 : Math.max(0, seen - 1); if (seen > 6) { seen = 0; msg.textContent = dg.w && dg.span / dg.w > 0.8 ? "Aleja un poco el marbete" : dg.ms / k < 3.2 ? "Acerca el marbete a la cámara" : "Mantén el marbete quieto y sin reflejo"; clearTimeout(mt); mt = setTimeout(() => { if (scanEl) msg.textContent = "Buscando un código QR…"; }, 2500); } }
+    return txt;
   };
+  let seen = 0, mt = 0;
   const loop = async (t) => {
     if (!scanEl) return; scanRaf = requestAnimationFrame(loop);
     if (busy || t - last < 70 || video.readyState < 2) return; busy = true; last = t;
