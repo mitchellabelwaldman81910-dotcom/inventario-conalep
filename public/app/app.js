@@ -1412,7 +1412,7 @@ const SC = { mode: "inv", name: "", stream: null, det: null, timer: 0, last: { k
 async function openScan(mode) {
   if (!$("scan").hidden) return;
   FX.unlock();
-  SC.mode = mode; SC.name = mode === "inv" || mode === "room" ? U.cur : ""; SC.last = { k: "", at: 0 }; SC.hist = []; SC.n = 0; SC.paused = false; SC.r = null;
+  SC.mode = mode; SC.name = mode === "inv" || mode === "room" ? U.cur : ""; SC.last = { k: "", at: 0 }; SC.hist = []; SC.n = 0; SC.t0 = Date.now(); SC.paused = false; SC.r = null;
   const sc = $("scan"); sc.hidden = false; sc.classList.remove("lock", "w", "e", "flash"); metaTheme("#000000");
   pushLayer("scan", closeScan);
   $("st").textContent = mode === "room" ? scase(SC.name) : mode === "inv" ? tcase(SC.name) : "Consultar un marbete";
@@ -1441,7 +1441,11 @@ function closeScan() {
   if (SC.stream) { SC.stream.getTracks().forEach((t) => t.stop()); SC.stream = null; }
   try { SC.wake && SC.wake.release(); } catch (e) {} SC.wake = null;
   $("vid").srcObject = null; $("scan").hidden = true; metaTheme();
-  if (SC.n && SC.mode === "inv") snack(SC.n + (SC.n === 1 ? " marbete registrado" : " marbetes registrados") + " con la cámara", { icon: "check" });
+  if (SC.n && (SC.mode === "inv" || SC.mode === "room")) {
+    let falta = -1; try { const sm = SC.mode === "room" ? C.areaSummary(SC.name) : C.summaryOf(SC.name); falta = sm.pend.length; } catch (e) {}
+    const min = (Date.now() - (SC.t0 || Date.now())) / 60000, rate = min >= 1 && SC.n >= 5 ? Math.round(SC.n / min) : 0;
+    snack(SC.n + (SC.n === 1 ? " marbete registrado" : " marbetes registrados") + (rate ? ` (${rate} por minuto)` : "") + (falta > 0 ? ` · faltan ${fmtN(falta)}${rate ? `, unos ${Math.max(1, Math.round(falta / rate))} min más` : ""}` : falta === 0 ? " · ¡ya no falta nada!" : ""), { icon: "check" });
+  }
   refresh();
 }
 function pauseScan() { SC.paused = true; }
@@ -1461,7 +1465,7 @@ $("sprog").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.prev
   const up = (e) => { if (!pts.has(e.pointerId)) return; const was = pts.size; pts.delete(e.pointerId); if (was === 1 && !d0) { const n = Date.now(); if (n - lastTap < 320 && SC.zoomMax > 1.05) { setZoom(SC.zoom > 1.05 ? 1 : Math.min(2, SC.zoomMax)); FX.hit("tap"); lastTap = 0; } else lastTap = n; } if (!pts.size) d0 = 0; };
   el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
 })();
-$("storch").onclick = async () => { try { SC.torch = !SC.torch; await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: SC.torch }] }); $("storch").classList.toggle("on", SC.torch); FX.hit("tap"); } catch (e) {} };
+$("storch").onclick = async () => { try { SC.torch = !SC.torch; if (!SC.torch) SC.torchOff = true; await SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: SC.torch }] }); $("storch").classList.toggle("on", SC.torch); FX.hit("tap"); } catch (e) {} };
 $("szoom").onclick = () => { setZoom(SC.zoom > 1.05 ? 1 : Math.min(2, SC.zoomMax)); FX.hit("tap"); };
 document.addEventListener("visibilitychange", async () => {
   if ($("scan").hidden) return;
@@ -1564,6 +1568,7 @@ function scanPending(q) {
 function scanLight(avg) {
   SC.dark = avg < 55 ? (SC.dark || 0) + 1 : 0;
   const t = $("stip"); if (!t || $("storch").hidden || SC.torch) return;
+  if (SC.dark === 25 && !SC.torchOff) { SC.torch = true; SC.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: true }] }).then(() => { $("storch").classList.add("on"); t.textContent = "Prendí la linterna porque hay poca luz"; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; t.textContent = "Acomoda el QR dentro del recuadro"; }, 3000); }).catch(() => { SC.torch = false; }); return; }
   if (SC.dark === 25) { t.textContent = "Hay poca luz: prende la linterna"; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; t.textContent = "Acomoda el QR dentro del recuadro"; }, 3500); }
 }
 function scanJs() {
@@ -2773,6 +2778,8 @@ function vaReflex(text, t) {
   // «¿dónde hay proyectores?» → el mapa pinta los lugares donde hay
   const dh = t.match(/^(?:oye |lumen )?(?:donde hay|en (?:que|cuales) (?:salones|lugares|edificios) hay|muestrame donde hay)\s+(?:un |una |unos |unas )?(.+?)$/);
   if (dh && window.Mapa) { const q = dh[1].replace(/(es|s)$/, (m) => (dh[1].length > 5 ? "" : m)); let n = 0; const nq = mpNz(q); for (const tok of Object.keys(C.S.inv.i)) if (mpNz(descOf(tok)).includes(nq)) n++; if (n) { say(`Hay ${fmtN(n)} en el inventario. Te muestro en el mapa en qué lugares.`); setTimeout(() => { MP.pending = { kind: "filt", key: q }; if (U.view === "mapa" && MP.ctl) { MP.ctl.filter(q); MP.pending = null; } else goView("mapa"); }, 350); return true; } }
+  // «¿qué está abierto?» → lugares con horario abiertos ahora
+  if (window.Mapa && /^(?:oye |lumen )?(?:que (?:lugares |oficinas |areas )?(?:esta|estan) abiert[oa]s?(?: ahorita| ahora)?|que hay abierto(?: ahorita| ahora)?)$/.test(t)) { say("Te muestro en el mapa qué está abierto ahorita (de los lugares que tienen su horario)."); setTimeout(() => { MP.pending = { kind: "search", key: "abierto" }; if (U.view === "mapa" && MP.ctl) { MP.ctl.focus("search", "abierto"); MP.pending = null; } else goView("mapa"); }, 350); return true; }
   // lugares del plantel: «¿dónde está la biblioteca?», «cómo llego al laboratorio…», «llévame a los baños»
   const plq = t.match(/^(?:oye |lumen )?(?:donde (?:esta|estan|queda|quedan|se encuentra|se encuentran|encuentro)|como (?:llego|le hago para llegar|voy|me voy)(?: a| al| hasta)?|llevame(?: a| al| hasta)|guiame(?: a| al| hasta)|ubicame|ubica|en que edificio (?:esta|queda))\s+(.+?)$/);
   if (plq && window.Mapa && !/\b(marbete|numero)\b/.test(plq[1]) && !/\d{5,}/.test(plq[1]) && !(/^(llevame|guiame)/.test(t) && VR_SEC.some(([re]) => re.test(plq[1])))) {

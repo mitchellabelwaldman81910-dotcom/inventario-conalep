@@ -388,6 +388,7 @@ function mount(el, data, opts) {
       <div class="mpx-row"><div class="mpx-seg" role="group" aria-label="Colorear por"><button type="button" data-m="rev" aria-pressed="true">Revisión</button><button type="button" data-m="cant" aria-pressed="false">Cantidad</button><button type="button" data-m="baja" aria-pressed="false">Bajas</button></div>
         <div class="mpx-seg" data-floors hidden role="group" aria-label="Planta"><button type="button" data-fl="all" aria-pressed="true">Todo</button><button type="button" data-fl="0" aria-pressed="false">P. baja</button><button type="button" data-fl="1" aria-pressed="false">P. alta</button></div>
         <button type="button" class="mpx-chip" data-a="pend" aria-pressed="false" style="background:rgba(8,26,24,.82);border:1px solid rgba(120,230,190,.3);box-shadow:none">Solo pendientes</button>
+        <button type="button" class="mpx-chip" data-a="stops" hidden style="background:rgba(42,111,219,.9);color:#fff;box-shadow:none"></button>
         <button type="button" class="mpx-chip" data-a="here" hidden></button></div>
       <div class="mpx-hint" hidden><span></span><button type="button" data-a="hint" aria-label="Cerrar aviso">✕</button></div></div>
     <div class="mpx-tip" hidden></div>
@@ -787,6 +788,7 @@ function mount(el, data, opts) {
   function back() { const s = st.stack.pop(); if (!s) return closeCard(); const o = JSON.parse(s); reopen(o); }
   function reopen(o) {
     const keep = { keep: true };
+    if (o.kind === "stops") return openStops(keep);
     if (o.kind === "room") { const r = M.rooms.get(o.key); if (r) return openRoom(r, false, keep); }
     if (o.kind === "sec") { const P = M.secs.get(o.sid); if (P) return openSec(P, false, keep); }
     if (o.kind === "fp") return openFp(o.id, false, keep);
@@ -811,7 +813,7 @@ function mount(el, data, opts) {
         <h4>Fotos</h4>${photoStrip(rid(P.key), P.name)}
         <h4>Áreas del inventario aquí</h4>${P.areas.length ? P.areas.slice().sort((a, c) => c.n - a.n).map((r) => `<button type="button" class="it" data-room="${esc(r.key)}"><em style="background:${rgb(colorOf(r))}"></em><span>${esc(r.name)}</span><small>${nf(r.n)}</small></button>`).join("") : `<p style="font-size:13px;color:rgba(200,235,222,.72)">Ninguna todavía. Si un área del inventario está aquí, ábrela y en «Editar lugar» elige ${esc(P.name)}.</p>`}
         ${ppl.length ? `<h4>Resguardantes</h4>${ppl.slice(0, 20).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}` : ""}</div>
-      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${opts.scan && P.areas.length === 1 ? `<button type="button" class="sec" data-a="scan" data-k="${esc(P.areas[0].key)}">${IC.scan}Revisar aquí</button>` : ""}<button type="button" class="sec" data-a="sedit">${IC.edit}Datos del lugar</button><button type="button" class="sec" data-a="report">⚠️ Reportar</button><button type="button" class="sec" data-a="here2">📍 Estoy aquí</button>${QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letrero QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { sid: P.sid } }, opt || {}));
+      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${opts.scan && P.areas.length === 1 ? `<button type="button" class="sec" data-a="scan" data-k="${esc(P.areas[0].key)}">${IC.scan}Revisar aquí</button>` : ""}<button type="button" class="sec" data-a="sedit">${IC.edit}Datos del lugar</button><button type="button" class="sec" data-a="report">⚠️ Reportar</button>${stopBtn({ k: "sec", v: P.sid })}<button type="button" class="sec" data-a="here2">📍 Estoy aquí</button>${QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letrero QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { sid: P.sid } }, opt || {}));
     card.dataset.sid = P.sid; loadThumbs();
   }
   function secEdit(P) {
@@ -820,7 +822,8 @@ function mount(el, data, opts) {
       <h4>Planta</h4><div class="seg2" role="group" aria-label="Planta"><button type="button" data-p="0" aria-pressed="${inf.p === 1 ? "false" : "true"}">Planta baja</button><button type="button" data-p="1" aria-pressed="${inf.p === 1 ? "true" : "false"}">Planta alta</button></div>
       <label class="fld"><span>Cómo encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: entrando al edificio, la tercera puerta a la derecha">${esc(inf.ref || "")}</textarea></label>
       <label class="fld"><span>Encargado o a quién preguntar (opcional)</span><input type="text" maxlength="60" data-v="enc" value="${esc(inf.enc || "")}" placeholder="Ej.: Lic. Pérez, jefa de oficina"></label>
-      <label class="fld"><span>Acceso (opcional)</span><input type="text" maxlength="100" data-v="acc" value="${esc(inf.acc || "")}" placeholder="Ej.: cerrado con llave, pedirla en Servicios escolares"></label></div>
+      <label class="fld"><span>Acceso (opcional)</span><input type="text" maxlength="100" data-v="acc" value="${esc(inf.acc || "")}" placeholder="Ej.: cerrado con llave, pedirla en Servicios escolares"></label>
+      <label class="fld"><span>Horario (opcional)</span><input type="text" maxlength="60" data-v="h" value="${esc(inf.h || "")}" placeholder="Ej.: 7:00 a 15:00 (lunes a viernes)"></label></div>
       <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="ssave">Guardar</button></div>`, { push: true, state: { sid: P.sid } });
     card.dataset.sid = P.sid;
   }
@@ -830,8 +833,60 @@ function mount(el, data, opts) {
     if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
     savePlan(); rebuild(); toast("Guardado"); st.stack.pop(); const P = M.secs.get(sid); if (P) openSec(P, false, { keep: true });
   }
-  function readExtra(o) { for (const f of ["enc", "acc"]) { const el = card.querySelector(`[data-v="${f}"]`); const v = el ? el.value.trim().slice(0, f === "enc" ? 60 : 100) : ""; if (v) o[f] = v; else delete o[f]; } }
-  const extraHtml = (inf) => `${inf.enc ? `<div class="ref" style="background:rgba(42,111,219,.14);border-color:rgba(42,111,219,.35);color:#cfe0ff">👤 ${esc(inf.enc)}</div>` : ""}${inf.acc ? `<div class="ref" style="background:rgba(255,106,106,.1);border-color:rgba(255,106,106,.3);color:#ffd0d0">🔑 ${esc(inf.acc)}</div>` : ""}`;
+  /* horario: «7:00 a 15:00», «8 a 2 lunes a sábado», «diario 9-13» */
+  function horario(h, now) {
+    if (!h) return null; const s = norm(h).toLowerCase();
+    const tm = [...s.matchAll(/(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?|hrs?)?/g)].map((m) => { let H = +m[1]; const M = +(m[2] || 0), ap = (m[3] || "").replace(/[^ap]/g, ""); if (ap === "p" && H < 12) H += 12; if (ap === "a" && H === 12) H = 0; return H * 60 + M; }).filter((v) => v <= 1440);
+    if (tm.length < 2) return null; let a = tm[0], b = tm[1]; if (b <= a && b < 780) b += 720; if (b <= a) return null;
+    const days = /diario|todos los dias|lunes a domingo/.test(s) ? [0, 1, 2, 3, 4, 5, 6] : /sab|lunes a sabado|l-s/.test(s) ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5];
+    const d = now || new Date(), m = d.getHours() * 60 + d.getMinutes(), hm = (v) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`, hoy = days.includes(d.getDay());
+    if (hoy && m >= a && m < b) return { open: true, t: `Abierto ahora · cierra a las ${hm(b)}`, warn: b - m <= 30 ? `cierra pronto, a las ${hm(b)}` : "" };
+    if (hoy && m < a) return { open: false, t: `Cerrado · abre hoy a las ${hm(a)}`, warn: `ahora está cerrado; abre hoy a las ${hm(a)}` };
+    const DN = ["el domingo", "el lunes", "el martes", "el miércoles", "el jueves", "el viernes", "el sábado"];
+    for (let k = 1; k <= 7; k++) { const dd = (d.getDay() + k) % 7; if (days.includes(dd)) { const w = (k === 1 ? "mañana" : DN[dd]) + " a las " + hm(a); return { open: false, t: "Cerrado · abre " + w, warn: "ahora está cerrado; abre " + w }; } }
+    return null;
+  }
+  const horaWarn = (inf) => { const o = inf && inf.h ? horario(inf.h) : null; return o && o.warn ? "Ojo: " + o.warn + "." : ""; };
+  /* mi recorrido: varias paradas en el mejor orden */
+  let stops = (() => { try { return (JSON.parse(localStorage.getItem("cnlp_mapa_stops") || "[]") || []).filter((x) => x && x.k && x.v != null).slice(0, 12); } catch (e) { return []; } })();
+  function saveStops() { try { localStorage.setItem("cnlp_mapa_stops", JSON.stringify(stops)); } catch (e) { } stopsChip(); }
+  function stopsChip() { const c = $q('[data-a="stops"]'); if (!c) return; c.hidden = !stops.length; c.textContent = `🧭 Mi recorrido (${stops.length})`; }
+  function tgtOf(k, v) {
+    if (k === "sec") { const P = M.secs.get(v); return P ? { target: { rect: P.fp.f.r }, name: P.name, fp: P.fp.id, sub: fpName(P.fp.id), h: info(P.key).h } : null; }
+    if (k === "room") { const r = M.rooms.get(v); return r && r.fp ? { target: { rect: r.fp.f.r }, name: r.name, fp: r.fp.id, sub: fpName(r.fp.id), h: info(r.key).h } : null; }
+    if (k === "fp") { const b = M.fpMap.get(v); return b ? { target: { rect: b.f.r }, name: fpName(v), fp: v, sub: "Edificio completo" } : null; }
+    if (k === "poi") { const p = plan.poi.find((x) => x.id === v); return p ? { target: { pt: [p.x, p.y] }, name: p.n || (POI[p.t] || POI.otro).n, fp: null, sub: (POI[p.t] || POI.otro).n } : null; }
+    return null;
+  }
+  const stopKey = (s) => { s = s || JSON.parse(card.dataset.state || "{}"); return s.kind === "sec" ? { k: "sec", v: s.sid } : s.kind === "room" ? { k: "room", v: s.key } : s.kind === "fp" ? { k: "fp", v: s.id } : s.kind === "poi" ? { k: "poi", v: s.id } : null; };
+  const inStops = (x) => !!x && stops.some((s) => s.k === x.k && s.v === x.v);
+  function toggleStop(x) {
+    if (!x) return; const i = stops.findIndex((s) => s.k === x.k && s.v === x.v);
+    if (i >= 0) { stops.splice(i, 1); toast("Lo quité de tu recorrido"); }
+    else { if (stops.length >= 12) { toast("Tu recorrido ya tiene 12 paradas"); return; } stops.push(x); toast(`Agregado a tu recorrido (${stops.length}). Ábrelo arriba, en «Mi recorrido».`); }
+    saveStops(); const b = card.querySelector('[data-a="addstop"]'); if (b) b.textContent = inStops(x) ? "✓ En mi recorrido" : "➕ Mi recorrido";
+  }
+  const stopBtn = (x) => `<button type="button" class="sec" data-a="addstop">${inStops(x) ? "✓ En mi recorrido" : "➕ Mi recorrido"}</button>`;
+  function openStops(opt) {
+    const items = stops.map((s, i) => ({ s, i, t: tgtOf(s.k, s.v) })).filter((x) => x.t);
+    if (!items.length) { show("stops", head("Mi recorrido", "Todavía no tiene paradas", true) + `<div class="mpx-bd"><p>Abre un salón, edificio o punto y toca <b>➕ Mi recorrido</b>. Junta los lugares que vas a visitar y el mapa te dice en qué orden ir para caminar menos.</p></div>`, Object.assign({ push: true }, opt || {})); return; }
+    const from0 = st.me && (fit || st.me.manual) ? [st.me.x, st.me.y] : null; let cur = from0; const order = [], left = items.slice();
+    while (left.length) { let bi = 0, bd = Infinity; for (let i = 0; i < left.length; i++) { const r = route(cur, left[i].t.target); if (r.m < bd) { bd = r.m; bi = i; } } const x = left.splice(bi, 1)[0]; order.push(x); cur = route(cur, x.t.target).end; }
+    let pts = [], total = 0, from = from0;
+    for (const x of order) { const r = routeN(from, x.t.target); pts = pts.concat(pts.length ? r.pts.slice(1) : r.pts); total += r.m; from = r.end; }
+    st.tour = { pts, fps: order.map((x) => x.t.fp).filter(Boolean) }; st.route = null; st.stopOrder = order.map((x) => x.s);
+    const rows = order.map((x, n) => { const o = x.t.h ? horario(x.t.h) : null; return `<div class="it" style="display:flex;align-items:center;gap:10px"><span class="ico" style="background:#2a6fdb;color:#fff;font-weight:800;font-size:13px">${n + 1}</span><button type="button" data-a="stopgo" data-i="${n}" style="flex:1;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer">${esc(x.t.name)}<small style="display:block;opacity:.7">${esc(x.t.sub || "")}${o ? " · " + esc(o.open ? "abierto" : "cerrado ahora") : ""}</small></button><button type="button" data-a="stoprm" data-i="${x.i}" aria-label="Quitar ${esc(x.t.name)}" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`; }).join("");
+    show("stops", head("Mi recorrido", `${order.length} parada${order.length === 1 ? "" : "s"} · unos ${nf(Math.round(total / 10) * 10 || 10)} m · ${Math.max(1, Math.round(total / 1.2 / 60))} min caminando`, true) + `<div class="mpx-bd"><p>${from0 ? "Desde donde estás" : "Desde la entrada principal"}, en el orden más corto. Toca una parada para ver cómo llegar.</p>${rows}</div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="stopgo" data-i="0">${IC.walk}Ir a la primera</button><button type="button" class="sec" data-a="stopshare">${IC.share}Compartir</button><button type="button" class="sec" data-a="stopsclr">Vaciar</button></div>`, Object.assign({ push: true, tall: true }, opt || {}));
+    fitView(true, lotBox, true); need();
+  }
+  function shareStops() {
+    const list = (st.stopOrder || stops).map((s) => tgtOf(s.k, s.v)).filter(Boolean);
+    const txt = "Mi recorrido en CONALEP Chetumal:\n" + list.map((t, i) => `${i + 1}. ${t.name}${t.sub ? " (" + t.sub + ")" : ""}`).join("\n");
+    if (navigator.share) navigator.share({ title: "Mi recorrido", text: txt }).catch(() => { }); else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast("Copiado")).catch(() => { });
+  }
+  function readExtra(o) { for (const f of ["enc", "acc", "h"]) { const el = card.querySelector(`[data-v="${f}"]`); const v = el ? el.value.trim().slice(0, f === "acc" ? 100 : 60) : ""; if (v) o[f] = v; else delete o[f]; } }
+  const extraHtml = (inf) => `${inf.h ? (() => { const o = horario(inf.h); return `<div class="ref" style="background:${o && o.open ? "rgba(49,196,141,.13)" : "rgba(255,255,255,.06)"};border-color:${o && o.open ? "rgba(49,196,141,.4)" : "rgba(255,255,255,.16)"}">🕘 ${esc(inf.h)}${o ? `<br><b>${esc(o.t)}</b>` : ""}</div>`; })() : ""}${inf.enc ? `<div class="ref" style="background:rgba(42,111,219,.14);border-color:rgba(42,111,219,.35);color:#cfe0ff">👤 ${esc(inf.enc)}</div>` : ""}${inf.acc ? `<div class="ref" style="background:rgba(255,106,106,.1);border-color:rgba(255,106,106,.3);color:#ffd0d0">🔑 ${esc(inf.acc)}</div>` : ""}`;
   const openReports = (fn) => plan.poi.filter((p) => p.t === "reporte" && p.estado !== "resuelto" && (!fn || fn(p)));
   const repHtml = (list) => list.length ? `<h4>Reportes abiertos aquí</h4>${list.map((p) => `<button type="button" class="it" data-poi="${esc(p.id)}"><span class="ico">⚠️</span><span>${esc(p.n || "Reporte")}${p.nota ? `<small>${esc(p.nota)}</small>` : ""}</span></button>`).join("")}` : "";
   const nearBox = (b, p, m) => p.x >= b.x0 - m && p.x <= b.x1 + m && p.y >= b.y0 - m && p.y <= b.y1 + m;
@@ -857,7 +912,7 @@ function mount(el, data, opts) {
         <h4>Fotos del lugar</h4>${photoStrip(rid(r.key), r.name)}
         <h4>Resguardantes en este lugar</h4>${ppl.slice(0, 30).map(([p, c]) => `<button type="button" class="it" data-per="${esc(p)}"><em style="background:hsl(${hue(p)} 80% 62%)"></em><span>${esc((M.d.pl && M.d.pl[p]) || p)}</span><small>${nf(c)}</small></button>`).join("")}${ppl.length > 30 ? `<h4>y ${ppl.length - 30} más…</h4>` : ""}
         <h4>Artículos${grp.size > gl.length ? " (los " + gl.length + " más numerosos)" : ""}</h4>${gl.map((g) => `<button type="button" class="it" data-it="${esc(g.first.k)}"><span>${esc(g.ds)}</span><small>${g.n > 1 ? "× " + nf(g.n) : "Mb. " + esc(g.first.mb || "")}</small></button>`).join("")}</div>
-      <div class="mpx-act">${r.fp ? `<button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>` : ""}${r.secP ? `<button type="button" class="sec" data-sec="${r.secP.sid}">${SEC_ICO[r.secP.kind] || ""} ${esc(r.secP.name)}</button>` : ""}${opts.scan ? `<button type="button" class="sec" data-a="scan" data-k="${esc(r.key)}">${IC.scan}Revisar aquí</button>` : ""}<button type="button" class="sec" data-a="redit">${IC.edit}Editar lugar</button>${r.box ? `<button type="button" class="sec" data-a="report">⚠️ Reportar</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button><button type="button" class="sec" data-a="area">Abrir el área</button></div>`, Object.assign({ state: { key: r.key } }, opt || {}));
+      <div class="mpx-act">${r.fp ? `<button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>` : ""}${r.secP ? `<button type="button" class="sec" data-sec="${r.secP.sid}">${SEC_ICO[r.secP.kind] || ""} ${esc(r.secP.name)}</button>` : ""}${opts.scan ? `<button type="button" class="sec" data-a="scan" data-k="${esc(r.key)}">${IC.scan}Revisar aquí</button>` : ""}${r.fp ? stopBtn({ k: "room", v: r.key }) : ""}<button type="button" class="sec" data-a="redit">${IC.edit}Editar lugar</button>${r.box ? `<button type="button" class="sec" data-a="report">⚠️ Reportar</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button><button type="button" class="sec" data-a="area">Abrir el área</button></div>`, Object.assign({ state: { key: r.key } }, opt || {}));
     card.dataset.key = r.key; loadThumbs();
   }
   function roomEdit(r) {
@@ -867,7 +922,8 @@ function mount(el, data, opts) {
       <h4>Planta</h4><div class="seg2" role="group" aria-label="Planta"><button type="button" data-p="0" aria-pressed="${inf.p === 1 ? "false" : "true"}">Planta baja</button><button type="button" data-p="1" aria-pressed="${inf.p === 1 ? "true" : "false"}">Planta alta</button></div>
       <label class="fld"><span>Referencia para encontrarlo</span><textarea data-v="ref" maxlength="220" placeholder="Ej.: segunda puerta a la izquierda, junto a las escaleras; puerta azul">${esc(inf.ref || "")}</textarea></label>
       <label class="fld"><span>Encargado o a quién preguntar (opcional)</span><input type="text" maxlength="60" data-v="enc" value="${esc(inf.enc || "")}" placeholder="Ej.: Lic. Pérez, jefa de oficina"></label>
-      <label class="fld"><span>Acceso (opcional)</span><input type="text" maxlength="100" data-v="acc" value="${esc(inf.acc || "")}" placeholder="Ej.: cerrado con llave, pedirla en Servicios escolares"></label></div>
+      <label class="fld"><span>Acceso (opcional)</span><input type="text" maxlength="100" data-v="acc" value="${esc(inf.acc || "")}" placeholder="Ej.: cerrado con llave, pedirla en Servicios escolares"></label>
+      <label class="fld"><span>Horario (opcional)</span><input type="text" maxlength="60" data-v="h" value="${esc(inf.h || "")}" placeholder="Ej.: 7:00 a 15:00 (lunes a viernes)"></label></div>
       <div class="mpx-act"><button type="button" class="sec" data-a="back">Cancelar</button><button type="button" data-a="rsave">Guardar</button></div>`, { push: true, state: { key: r.key } });
     card.dataset.key = r.key;
   }
@@ -892,7 +948,7 @@ function mount(el, data, opts) {
       show("fp", head(fpName(id) + (fpSub(id) ? " · " + fpSub(id) : ""), b.areas.length ? `${nf(b.n)} artículos en ${nf(b.areas.length)} área${b.areas.length === 1 ? "" : "s"}${b.up ? " · 2 plantas" : ""} · ${pct}% revisado` : b.secs.length ? `${b.secs.length} secciones del plano` : "Todavía no dices qué hay aquí") + `
         <div class="mpx-bd">${b.n ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${pl}<h4>Fotos del edificio</h4>${photoStrip(id, fpName(id))}
           ${b.secs.length ? `<h4>Secciones en orden</h4>${secList}${extra ? `<h4>Otras áreas en este edificio</h4>${extra}` : ""}` : b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
-        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button>${b.secs.length && QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letreros QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
+        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button>${stopBtn({ k: "fp", v: id })}${b.secs.length && QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letreros QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
       card.dataset.fp = id; loadThumbs();
       const pad = Math.max(f.r.x1 - f.r.x0, f.r.y1 - f.r.y0) * 0.2; fitView(true, { x0: f.r.x0 - pad, y0: f.r.y0 - pad, x1: f.r.x1 + pad, y1: f.r.y1 + pad }, true);
     } else {
@@ -960,8 +1016,8 @@ function mount(el, data, opts) {
   /* ---------- cómo llegar ---------- */
   function goTo(kind, key) {
     let target, name, extra = [], fpid = null, center;
-    if (kind === "sec") { const P = M.secs.get(key); if (!P) return; fpid = P.fp.id; target = { rect: P.fp.f.r }; name = P.name; center = ctr(P.box); extra.push(`Está en ${fpName(P.fp.id)}.`); if (info(P.key).p === 1) extra.push("Sube a la planta alta."); if (info(P.key).ref) extra.push("Referencia: " + info(P.key).ref); if (info(P.key).acc) extra.push("Acceso: " + info(P.key).acc); if (info(P.key).enc) extra.push("Pregunta por " + info(P.key).enc + "."); }
-    else if (kind === "room") { const r = M.rooms.get(key); if (!r || !r.fp) return; fpid = r.fp.id; target = { rect: r.fp.f.r }; name = r.name; center = ctr(r.box); if (r.secP) { extra.push(`Está en ${r.secP.name}, ${fpName(r.fp.id)}.`); if (info(r.secP.key).ref) extra.push("Referencia: " + info(r.secP.key).ref); } if ((r.fp.up || r.secP) && info(r.key).p === 1) extra.push("Sube a la planta alta."); if (info(r.key).ref) extra.push("Referencia: " + info(r.key).ref); }
+    if (kind === "sec") { const P = M.secs.get(key); if (!P) return; fpid = P.fp.id; target = { rect: P.fp.f.r }; name = P.name; center = ctr(P.box); extra.push(`Está en ${fpName(P.fp.id)}.`); if (info(P.key).p === 1) extra.push("Sube a la planta alta."); if (info(P.key).ref) extra.push("Referencia: " + info(P.key).ref); if (info(P.key).acc) extra.push("Acceso: " + info(P.key).acc); if (info(P.key).enc) extra.push("Pregunta por " + info(P.key).enc + "."); if (horaWarn(info(P.key))) extra.push(horaWarn(info(P.key))); }
+    else if (kind === "room") { const r = M.rooms.get(key); if (!r || !r.fp) return; fpid = r.fp.id; target = { rect: r.fp.f.r }; name = r.name; center = ctr(r.box); if (r.secP) { extra.push(`Está en ${r.secP.name}, ${fpName(r.fp.id)}.`); if (info(r.secP.key).ref) extra.push("Referencia: " + info(r.secP.key).ref); } if ((r.fp.up || r.secP) && info(r.key).p === 1) extra.push("Sube a la planta alta."); if (info(r.key).ref) extra.push("Referencia: " + info(r.key).ref); if (horaWarn(info(r.key))) extra.push(horaWarn(info(r.key))); }
     else if (kind === "fp") { const b = M.fpMap.get(key); if (!b) return; fpid = key; target = { rect: b.f.r }; name = fpName(key); center = ctr(b.f.r); }
     else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return; target = { pt: [p.x, p.y] }; name = p.n || (POI[p.t] || POI.otro).n; center = [p.x, p.y]; if (p.nota) extra.push(p.nota); }
     else return;
@@ -1200,7 +1256,7 @@ function mount(el, data, opts) {
     st.selP = p.id; st.sel = null; st.selB = null; need(); const ty = POI[p.t] || POI.otro;
     const fecha = (t) => t ? new Date(t).toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : "";
     show("poi", head(`${ty.e} ${p.n || ty.n}`, esc(ty.n) + (p.t === "reporte" ? ` · ${p.estado === "resuelto" ? "resuelto" : "abierto"}${p.creado ? " desde el " + fecha(p.creado) : ""}${p.by ? " · " + esc(p.by) : ""}` : "")) + `<div class="mpx-bd">${p.nota ? `<div class="ref">${esc(p.nota)}</div>` : ""}<h4>Fotos</h4>${photoStrip("p" + p.id.replace(/[^a-z0-9]/g, "").slice(0, 15), p.n || ty.n)}</div>
-      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${p.t === "reporte" && p.estado !== "resuelto" ? `<button type="button" data-a="poidone">✓ Marcar resuelto</button>` : ""}<button type="button" class="sec" data-a="poiedit">${IC.edit}Editar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id: p.id } }, opt || {}));
+      <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button>${stopBtn({ k: "poi", v: p.id })}${p.t === "reporte" && p.estado !== "resuelto" ? `<button type="button" data-a="poidone">✓ Marcar resuelto</button>` : ""}<button type="button" class="sec" data-a="poiedit">${IC.edit}Editar</button><button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id: p.id } }, opt || {}));
     card.dataset.poi = p.id; loadThumbs(); lookAt(p.x, p.y, 0, Math.max(cam.scale, 2.4));
   }
   function poiForm(p) {
@@ -1335,8 +1391,11 @@ function mount(el, data, opts) {
     for (const [pk, p] of M.people) { const nm = (M.d.pl && M.d.pl[pk]) || pk; if (norm(nm).includes(q)) out.push({ k: "per", id: pk, t: nm, s: nf(p.n) + " artículos en " + p.rooms.length + " lugar(es)", i: "●", w: 2 }); }
     if (/\d/.test(q) || q.length > 3) { let n = 0; for (const it of M.d.items) { if (n >= 8) break; if (String(it.mb || "").toUpperCase() === q || norm(it.mb).startsWith(q) || norm(it.ds).includes(q)) { const r = M.rooms.get(it.a == null ? "" : it.a); out.push({ k: "item", id: it.k, t: it.ds || "Artículo", s: "Marbete " + (it.mb || "") + (r ? " · " + r.name : ""), i: "#", w: 3 }); n++; } } }
     if (q.length >= 3 && !/^\d+$/.test(q)) { let n = 0; for (const it of M.d.items) if (norm(it.ds).includes(q)) n++; if (n >= 2) out.unshift({ k: "filt", id: q, t: `Ver dónde hay «${q.toLowerCase()}»`, s: `${nf(n)} artículos en el plantel, pintados en el mapa`, i: "🔥", w: -2 }); }
+    if (/^ABIERT|^QUE (ESTA|HAY) ABIERTO/.test(q)) { for (const P of M.secs.values()) { const o = horario(info(P.key).h); if (o && o.open) out.push({ k: "sec", id: P.sid, t: P.name, s: fpName(P.fp.id) + " · " + o.t, i: "🕘", w: -1 }); } for (const r of M.rooms.values()) { const o = horario(info(r.key).h); if (o && o.open) out.push({ k: "room", id: r.key, t: r.name, s: where(r) + " · " + o.t, i: "🕘", w: -1 }); } }
+    // con tu ubicación, los puntos útiles salen del más cercano al más lejano
+    if (st.me) for (const o of out) if (o.k === "poi") { const p = plan.poi.find((x) => x.id === o.id); if (p) { const m = route([st.me.x, st.me.y], { pt: [p.x, p.y] }).m; o.w = m / 10000; o.s = `a unos ${nf(Math.max(5, Math.round(m / 5) * 5))} m · ` + o.s; } }
     out.sort((a, b) => a.w - b.w);
-    res.innerHTML = out.slice(0, 16).map((o, i) => `<button type="button" data-i="${i}"><i>${o.i}</i><span><b>${esc(o.t)}</b><small>${esc(o.s)}</small></span></button>`).join("") || `<button type="button" disabled><span><b>Nada con «${esc(q.toLowerCase())}»</b><small>Prueba con otra palabra o abre «Lugares» para ver la lista completa</small></span></button>`;
+    res.innerHTML = out.slice(0, 16).map((o, i) => `<button type="button" data-i="${i}"><i>${o.i}</i><span><b>${esc(o.t)}</b><small>${esc(o.s)}</small></span></button>`).join("") || (/^ABIERT|^QUE (ESTA|HAY) ABIERTO/.test(q) ? `<button type="button" disabled><span><b>No hay lugares abiertos con horario</b><small>Ponle su horario a cada lugar en «Datos del lugar» para saber qué está abierto</small></span></button>` : `<button type="button" disabled><span><b>Nada con «${esc(q.toLowerCase())}»</b><small>Prueba con otra palabra o abre «Lugares» para ver la lista completa</small></span></button>`);
     res._o = out.slice(0, 16); res.hidden = false;
   }
   function choose(o) {
@@ -1448,7 +1507,7 @@ function mount(el, data, opts) {
     if (a === "close" && st.cardKind === "filt") { setFilt(null); return; }
     if (a === "close") { st.teams = null; st.measure = null; }
     if (a === "close") { st.hl = new Set(); st.hlPer = null; st.route = null; st.tour = null; if (st.cal) st.cal = null; closeCard(); }
-    else if (a === "back") { if (st.cardKind === "go") st.route = null; if (st.cardKind === "tour") st.tour = null; if (st.cardKind === "poiform") st.addPoi = null; back(); }
+    else if (a === "back") { if (st.cardKind === "go") st.route = null; if (st.cardKind === "tour" || st.cardKind === "stops") st.tour = null; if (st.cardKind === "poiform") st.addPoi = null; back(); }
     else if (a === "area") { if (opts.onOpen && card.dataset.key != null) opts.onOpen("area", card.dataset.key); }
     else if (a === "per") { if (opts.onOpen && card.dataset.per) opts.onOpen("per", card.dataset.per); }
     else if (a === "go") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") goTo("sec", s.sid); else if (s.kind === "room") goTo("room", s.key); else if (s.kind === "fp") goTo("fp", s.id); else if (s.kind === "poi") goTo("poi", s.id); }
@@ -1462,6 +1521,12 @@ function mount(el, data, opts) {
     else if (a === "sun") { st.sun = st.sun === false; openInsights({ keep: true }); need(); }
     else if (a === "sign") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") { const P = M.secs.get(s.sid); if (P) printSigns([P]); } else if (s.kind === "fp") { const b = M.fpMap.get(s.id); if (b && b.secs.length) printSigns(b.secs); } }
     else if (a === "here2") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") setHere("sec", s.sid); else if (s.kind === "room") setHere("room", s.key); else if (s.kind === "fp") setHere("fp", s.id); }
+    else if (a === "addstop") toggleStop(stopKey());
+    else if (a === "stops") { st.route = null; openStops(); }
+    else if (a === "stopsclr") { stops = []; saveStops(); st.tour = null; closeCard(); toast("Recorrido vacío"); }
+    else if (a === "stoprm") { stops.splice(+b.dataset.i, 1); saveStops(); st.tour = null; if (stops.length) openStops({ keep: true }); else { closeCard(); toast("Recorrido vacío"); } }
+    else if (a === "stopgo") { const s = (st.stopOrder || stops)[+b.dataset.i || 0]; if (s) goTo(s.k, s.v); }
+    else if (a === "stopshare") shareStops();
     else if (a === "pend") { st.onlyPend = !st.onlyPend; b.setAttribute("aria-pressed", st.onlyPend ? "true" : "false"); b.style.background = st.onlyPend ? "#f1c04b" : "rgba(8,26,24,.82)"; b.style.color = st.onlyPend ? "#2a1d00" : ""; toast(st.onlyPend ? "Se resalta solo lo que falta revisar" : "Se ve todo"); need(); }
     else if (a === "scan") { if (opts.scan && b.dataset.k != null) opts.scan(b.dataset.k); }
     else if (a === "report") { const s = JSON.parse(card.dataset.state || "{}"); let c = null, nm = ""; if (s.kind === "sec") { const P = M.secs.get(s.sid); if (P) { c = ctr(P.box); nm = P.name; } } else if (s.kind === "room") { const r = M.rooms.get(s.key); if (r && r.box) { c = ctr(r.box); nm = r.name; } } if (!c) return; st.addPoi = { pt: [c[0] + (Math.random() - 0.5) * 6, c[1] + (Math.random() - 0.5) * 6], t: "reporte", nm }; poiForm(null); const n = card.querySelector('[data-v="pn"]'); if (n && !n.value) n.value = "Problema en " + nm; }
@@ -1545,13 +1610,14 @@ function mount(el, data, opts) {
   function setData(d) { D0 = d; const first = !M; rebuild(); legend(); if (first) { size(); fitView(false); } else if (!st.sel && st.cardKind === "room") closeCard(); updHint(); }
   size(); setData(data); fitView(false); updHint();
   if (data.items.length === 0) { const e2 = document.createElement("div"); e2.style.cssText = "position:absolute;left:0;right:0;bottom:90px;text-align:center;color:rgba(214,240,230,.8);font-size:14px;padding:0 24px;pointer-events:none"; e2.textContent = "Todavía no hay artículos para colocar en el mapa."; root.appendChild(e2); }
+  stopsChip();
   const api = {
     setData,
     setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },
     navigate(kind, key) { if (kind === "sec") { const P = M.secs.get(key); if (!P) return false; openSec(P, false); goTo("sec", key); return true; } if (kind === "room") { const r = M.rooms.get(key); if (!r) return false; st.hl = new Set([key]); openRoom(r, false); if (!r.fp) return false; } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return false; openPoi(p); } else return false; goTo(kind, key); return true; },
     here(kind, key) { return setHere(kind, key); },
     filter(q) { setFilt(q); },
-    focus(kind, key) { if (kind === "filt") { setFilt(key); return; } if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
+    focus(kind, key) { if (kind === "filt") { setFilt(key); return; } if (kind === "search") { inp.value = key; search(key); return; } if (kind === "stops") { openStops(); return; } if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
     stats() { return { secs: [...M.secs.values()].map((P) => ({ sid: P.sid, fp: P.fp.id, areas: P.areas.map((a) => a.key), n: P.n })), rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
     destroy() { dead = true; arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };

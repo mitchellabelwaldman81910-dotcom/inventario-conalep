@@ -15,7 +15,7 @@ window.AYUDA = {
     {
       id: "mapa", i: "map", t: "Mapa 3D del plantel",
       q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
-      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui recorrido paradas horario abierto cerrado",
       pasos: [
         "Ábrelo en Inicio → <b>Mapa 3D</b> o en <b>Más</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
@@ -32,6 +32,8 @@ window.AYUDA = {
         "<b>Repartir la revisión</b> (en Análisis) divide lo pendiente entre 2, 3 o 4 equipos con rutas de colores que no se cruzan; cada equipo puede compartir la suya.",
         "Busca un artículo, por ejemplo «silla» o «proyector», y toca <b>Ver dónde hay…</b>: el mapa pinta más intenso donde hay más. Lumen también entiende «¿dónde hay proyectores?».",
         "<b>Medir</b>: toca dos o más puntos y te dice la distancia y cuánto se tarda caminando. Las sombras de los edificios siguen al sol de la hora real.",
+        "<b>➕ Mi recorrido</b> (en cada salón, edificio o punto) junta los lugares que vas a visitar. Arriba aparece <b>🧭 Mi recorrido</b>: te los ordena para caminar menos, te dice cuánto tardas y te lleva a cada uno.",
+        "En <b>Datos del lugar</b> ponle su <b>horario</b> (ej.: «7:00 a 15:00»). El mapa te dice si está abierto ahora, te avisa en la ruta si está cerrado, y al buscar «abierto» (o preguntarle a Lumen «¿qué está abierto?») ves lo que está abierto. Con tu ubicación, los baños, bebederos y demás puntos salen del más cercano al más lejano.",
         "<b>Letrero QR</b> imprime un letrero para la puerta de cada salón (o de todo un edificio). Quien lo escanee con la app ve el mapa ya parado en ese lugar, y con <b>Estoy aquí</b> las rutas salen de donde estás aunque no haya GPS.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
@@ -209,6 +211,7 @@ window.AYUDA = {
         "Para marbetes difíciles (chicos, lejos, gastados) toca el botón de <b>cámara</b> arriba: tomas una <b>foto nítida</b> y la app busca el QR en toda la foto.",
         "Toca el contador de arriba (<b>«… de … · ver lo que falta»</b>) para ver la lista de lo que falta revisar sin cerrar la cámara, con buscador.",
         "<b>Pellizca</b> la pantalla para acercar o haz <b>doble toque</b> para 2× (en celulares con zoom). En celulares que pueden, se leen <b>varios marbetes juntos</b> si caben en el recuadro.",
+        "Si hay poca luz, la app <b>prende la linterna sola</b> (si la apagas, ya no la vuelve a prender). Al cerrar la cámara te dice cuántos marbetes llevas por minuto y cuánto tiempo te falta más o menos.",
         "Si el marbete <b>no está en la lista</b>, puedes anotarlo como <b>sobrante</b> para revisarlo luego en el portal.",
         "<b>Etiqueta dañada:</b> apunta al <b>código de barras del número de serie</b> del equipo (en Chrome de Android), o escribe la serie con el botón del teclado. La app lo encuentra por su serie.",
       ],
@@ -341,7 +344,7 @@ window.AYUDA = {
     {
       id: "mapa", i: "map", t: "Mapa 3D del plantel",
       q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
-      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui recorrido paradas horario abierto cerrado",
       pasos: [
         "Ábrelo en el menú, en <b>Inventario → Mapa 3D</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
@@ -358,6 +361,8 @@ window.AYUDA = {
         "<b>Repartir la revisión</b> (en Análisis) divide lo pendiente entre 2, 3 o 4 equipos con rutas de colores que no se cruzan; cada equipo puede compartir la suya.",
         "Busca un artículo, por ejemplo «silla» o «proyector», y toca <b>Ver dónde hay…</b>: el mapa pinta más intenso donde hay más. Lumen también entiende «¿dónde hay proyectores?».",
         "<b>Medir</b>: toca dos o más puntos y te dice la distancia y cuánto se tarda caminando. Las sombras de los edificios siguen al sol de la hora real.",
+        "<b>➕ Mi recorrido</b> (en cada salón, edificio o punto) junta los lugares que vas a visitar. Arriba aparece <b>🧭 Mi recorrido</b>: te los ordena para caminar menos, te dice cuánto tardas y te lleva a cada uno.",
+        "En <b>Datos del lugar</b> ponle su <b>horario</b> (ej.: «7:00 a 15:00»). El mapa te dice si está abierto ahora, te avisa en la ruta si está cerrado, y al buscar «abierto» (o preguntarle a Lumen «¿qué está abierto?») ves lo que está abierto. Con tu ubicación, los baños, bebederos y demás puntos salen del más cercano al más lejano.",
         "<b>Letrero QR</b> imprime un letrero para la puerta de cada salón (o de todo un edificio). Quien lo escanee con la app ve el mapa ya parado en ese lugar, y con <b>Estoy aquí</b> las rutas salen de donde estás aunque no haya GPS.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más."
