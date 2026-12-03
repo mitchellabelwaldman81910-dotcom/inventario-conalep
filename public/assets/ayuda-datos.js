@@ -41,6 +41,17 @@ window.AYUDA = {
       ],
     },
     {
+      id: "herr-app", i: "flag", t: "Herramientas: plan, conteo y faltantes",
+      q: "Para organizarte y terminar a tiempo.",
+      kw: "herramientas plan terminar fecha entrega meta por dia ritmo conteo fisico contar sillas mesas faltantes no esta buscar perdido",
+      pasos: [
+        "Están en <b>Más → Herramientas</b>.",
+        "<b>Plan para terminar:</b> pon la fecha de entrega y te dice cuántos artículos revisar por día hábil, a qué ritmo van (según la última semana), en qué fecha terminarían a ese ritmo y a quién le falta más. También puedes preguntarle a Lumen «¿voy a tiempo?».",
+        "<b>Conteo físico de un salón:</b> eliges el salón y la app agrupa lo registrado por tipo (sillas, mesas, estantes…). Toca <b>+</b> por cada cosa que veas y te dice si cuadra, si sobran o si faltan. Con <b>Compartir resultado</b> mandas el conteo por WhatsApp o correo.",
+        "<b>Buscar lo que no está:</b> abre el mapa con una ruta por los edificios donde hay artículos marcados «No está», y la lista de los que tienen lugar exacto. A veces solo los cambiaron de salón.",
+      ],
+    },
+    {
       id: "empezar", i: "home", t: "Empezar una revisión",
       q: "Lo primero que haces al abrir la app.",
       kw: "empezar iniciar primero comenzar persona resguardante elegir inicio",

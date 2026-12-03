@@ -915,6 +915,10 @@ VIEWS.more = {
         <button type="button" class="set-r" data-act="mapa">${ic("map")}<span class="t">Mapa 3D de la escuela<small>Edificios, salones, resguardantes y artículos en una maqueta que giras con el dedo</small></span>${ic("chev")}</button>
         <button type="button" class="set-r" data-act="cerebro">${ic("brain")}<span class="t">Cerebro<small>Toda la información como una red morada que puedes explorar</small></span>${ic("chev")}</button>
         <button type="button" class="set-r" data-act="fechas">${ic("clock")}<span class="t">Fechas<small>Cuándo se terminó cada inventario, cada baja y cada foto</small></span>${ic("chev")}</button></div>
+      <div class="set-h">Herramientas</div>
+      <div class="set-g"><button type="button" class="set-r" data-act="tplan">${ic("flag")}<span class="t">Plan para terminar<small>Pon la fecha de entrega: te dice cuántos revisar por día y si vas a tiempo</small></span>${ic("chev")}</button>
+        <button type="button" class="set-r" data-act="tcount">${ic("pin")}<span class="t">Conteo físico de un salón<small>Cuenta sillas, mesas o equipos y compáralos con lo registrado</small></span>${ic("chev")}</button>
+        <button type="button" class="set-r" data-act="tfalta">${ic("search")}<span class="t">Buscar lo que no está<small>Ruta en el mapa por los lugares con artículos marcados «No está»</small></span>${ic("chev")}</button></div>
       <div class="set-g"><button type="button" class="set-r hl" data-act="help">${ic("help")}<span class="t">Ayuda y guía<small>Cómo funciona todo, paso a paso, y preguntas frecuentes</small></span>${ic("chev")}</button></div>
       <div class="set-g"><button type="button" class="set-r" data-act="queue">${ic(n ? "cloud" : "cloudok")}<span class="t">Envíos al portal<small>${n ? (n === 1 ? "1 cambio esperando" : n + " cambios esperando") : "Todo está en el portal"}${S.lastSync ? " · último envío " + esc(fdt(S.lastSync)) : ""}</small></span>${n ? `<span class="cnt">${n}</span>` : ""}${ic("chev")}</button>
         <button type="button" class="set-r" data-act="refreshinv">${ic("sync")}<span class="t">Actualizar inventario<small>Descarga los cambios que hicieron otros${S.inv?.at ? " · datos al " + esc(fdt(S.inv.at)) : ""}</small></span></button>
@@ -1701,7 +1705,7 @@ function scanPhoto(tok) {
 function celebrate(name, sm) {
   FX.confetti(); FX.hit("done");
   sheet.open((box) => {
-    box.innerHTML = `<div style="text-align:center;padding:10px 0 4px">${ring(100, "big", "100<small>%</small>")}<h2 style="margin:16px 0 6px;font-size:1.5rem;letter-spacing:-.02em">¡Revisaste todo!</h2><p class="muted" style="margin:0 auto 16px;max-width:30ch">Los ${fmtN(sm.own.length)} artículos de ${esc(tcase(name))} ya tienen revisión: ${fmtN(sm.si.length)} presentes y ${fmtN(sm.no.length)} que no están.</p></div>
+    box.innerHTML = `<div class="sh-head" style="justify-content:flex-end;margin-bottom:-36px;border:0"><button type="button" class="sh-x" data-act="close" aria-label="Cerrar">${ic("x")}</button></div><div style="text-align:center;padding:10px 0 4px">${ring(100, "big", "100<small>%</small>")}<h2 style="margin:16px 0 6px;font-size:1.5rem;letter-spacing:-.02em">¡Revisaste todo!</h2><p class="muted" style="margin:0 auto 16px;max-width:30ch">Los ${fmtN(sm.own.length)} artículos de ${esc(tcase(name))} ya tienen revisión: ${fmtN(sm.si.length)} presentes y ${fmtN(sm.no.length)} que no están.</p></div>
       <button class="btn pri blk" type="button" data-act="celsum">${ic("flag")}Ver resumen y finalizar</button><button class="btn ghost blk" type="button" data-act="close" style="margin-top:6px">Seguir aquí</button>`;
     FX.fill(box);
   });
@@ -1902,7 +1906,9 @@ function showOnb(again) {
   o.innerHTML = `<button class="onb-skip" type="button" data-o="skip">Saltar</button><div class="onb-track">${slides.map((s) => `<section class="onb-s"><div class="ill">${s.ill}</div><h2>${s.h}</h2><p>${s.p}</p></section>`).join("")}</div><div class="onb-dots">${slides.map(() => "<i></i>").join("")}</div><button class="btn pri blk" type="button" data-o="next"></button><button class="btn ghost blk onb-g" type="button" data-o="guide">${ic("help")}Ver la guía completa</button>`;
   o.hidden = false;
   const draw = () => { o.querySelectorAll(".onb-s").forEach((s) => (s.style.transform = `translateX(${-i * 100}%)`)); o.querySelectorAll(".onb-dots i").forEach((d, k) => d.classList.toggle("on", k === i)); o.querySelector('[data-o="next"]').innerHTML = i < slides.length - 1 ? "Siguiente " + ic("arrow") : "Empezar " + ic("check"); o.querySelector(".onb-g").hidden = i < slides.length - 1; };
-  const done = () => { wj("cnlp_onb2", 1); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FX.motion ? 300 : 1 }).onfinish = () => { o.hidden = true; o.innerHTML = ""; }; };
+  const shut = () => { wj("cnlp_onb2", 1); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FX.motion ? 300 : 1 }).onfinish = () => { o.hidden = true; o.innerHTML = ""; }; };
+  pushLayer("onb", shut); // el botón Atrás del celular cierra la presentación en vez de salir de la app
+  const done = () => { dropLayer("onb"); wj("cnlp_onb2", 1); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FX.motion ? 300 : 1 }).onfinish = () => { o.hidden = true; o.innerHTML = ""; }; };
   o.onclick = (e) => { const b = e.target.closest("[data-o]"); if (!b) return; FX.hit("tap"); if (b.dataset.o === "skip") done(); else if (b.dataset.o === "guide") { done(); setTimeout(() => go("help"), 320); } else if (i < slides.length - 1) { i++; draw(); } else done(); };
   let x0 = null; const tr = o.querySelector(".onb-track");
   tr.onpointerdown = (e) => (x0 = e.clientX);
@@ -2785,6 +2791,10 @@ function vaReflex(text, t) {
   // «¿qué está abierto?» → lugares con horario abiertos ahora
   if (window.Mapa && /^(?:oye |lumen )?(?:que (?:lugares |oficinas |areas )?(?:esta|estan) abiert[oa]s?(?: ahorita| ahora)?|que hay abierto(?: ahorita| ahora)?)$/.test(t)) { say("Te muestro en el mapa qué está abierto ahorita (de los lugares que tienen su horario)."); setTimeout(() => { MP.pending = { kind: "search", key: "abierto" }; if (U.view === "mapa" && MP.ctl) { MP.ctl.focus("search", "abierto"); MP.pending = null; } else goView("mapa"); }, 350); return true; }
   // lugares del plantel: «¿dónde está la biblioteca?», «cómo llego al laboratorio…», «llévame a los baños»
+  // herramientas por voz
+  if (/^(?:oye |lumen )?(?:cuantos (?:debo|tengo que|hay que) revisar(?: por| al) dia|voy a tiempo|plan para terminar|cuando (?:termino|terminamos|acabamos))/.test(t)) { say("Te abro el plan para terminar."); setTimeout(() => planSheet(), 300); return true; }
+  if (/^(?:oye |lumen )?(?:conteo fisico|quiero contar|contar (?:las |los )?(?:sillas|mesas|cosas|articulos)(?: del salon)?)$/.test(t)) { say("Va. Elige el salón que vas a contar."); setTimeout(() => countSheetPick(), 300); return true; }
+  if (window.Mapa && /^(?:oye |lumen )?(?:buscar|busca|ruta para buscar|donde busco) (?:lo que no esta|los faltantes|lo perdido)$/.test(t)) { say("Te armo la ruta por los lugares con artículos marcados «No está»."); setTimeout(() => mpOpen("missing", "", false), 350); return true; }
   // «¿dónde va el 735293?» → dónde debe estar ese artículo, con su lugar exacto
   const mbw = t.match(/^(?:oye |lumen )?(?:donde (?:esta|va|debe estar|queda|se pone|lo pongo)|llevame al?|ubica(?:me)?(?: el)?)\s+(?:el |la )?(?:marbete |numero |articulo |bien )?(\d{4,8})$/);
   if (mbw && window.Mapa) { const tok = C.findTok(mbw[1]); if (tok) { const PL = mpPlace(tok) || {}; say(`El ${mbw[1]} (${descOf(tok).split(/[,.;]/)[0].toLowerCase()}) va en ${PL.lugar ? PL.lugar.replace(" · ", " del ") : scase(areaOf(tok) || "un área sin nombre")}${PL.q ? (PL.q.n ? ". Lugar exacto: " + PL.q.n : ". Tiene su lugar exacto marcado") : ""}. Te lo muestro en el mapa.`); setTimeout(() => mpOpen("item", tok, !!(PL.q || PL.lugar)), 350); return true; } }
@@ -3588,6 +3598,93 @@ VIEWS.mapa = {
 Object.assign(A, {
   cerebro: () => goView("cerebro"),
   mapa: () => goView("mapa"),
+});
+
+/* =================== HERRAMIENTAS =================== */
+// días hábiles (lunes a viernes) desde hoy hasta la fecha, contando hoy si todavía es horario de trabajo
+function habiles(hasta) {
+  const d = new Date(), end = new Date(hasta + "T23:59:59"); let n = 0; if (d.getHours() >= 15) d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0);
+  while (d <= end && n < 400) { const w = d.getDay(); if (w && w < 6) n++; d.setDate(d.getDate() + 1); } return n;
+}
+function marksByDay(days) { // cuántos artículos se revisaron cada día (todos los resguardantes)
+  const out = {}, k0 = Date.now() - days * 864e5, add = (t) => { const ms = typeof t === "number" ? t : Date.parse(t); if (!ms || ms < k0) return; const k = new Date(ms).toISOString().slice(0, 10); out[k] = (out[k] || 0) + 1; };
+  for (const d of Object.values(S.marks || {})) for (const m of Object.values((d && d.marks) || {})) if (m && m.e && m.at) add(m.at);
+  for (const o of (S.pm && S.pm.values ? S.pm.values() : [])) if (o && o.e && o.t) add(o.t);
+  return out;
+}
+const fmtDia = (ms) => new Date(ms).toLocaleDateString("es-MX", Object.assign({ weekday: "long", day: "numeric", month: "long" }, new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}));
+function planSheet() {
+  sheet.open((box) => {
+    const g = C.groups(), tot = g.reduce((a, x) => a + x.total, 0), done = g.reduce((a, x) => a + x.si + x.no, 0), pend = Math.max(0, tot - done);
+    const meta = rj("cnlp_meta", ""), byDay = marksByDay(14), dias = Object.keys(byDay).sort(), last7 = dias.filter((k) => Date.parse(k) > Date.now() - 7 * 864e5);
+    const act = last7.length, rate = act ? Math.round(last7.reduce((a, k) => a + byDay[k], 0) / act) : 0;
+    const hab = meta ? habiles(meta) : 0, need = hab ? Math.ceil(pend / hab) : 0;
+    let msg = "", tone = "";
+    if (!pend) { msg = "¡Ya está todo revisado!"; tone = "ok"; }
+    else if (meta && !hab) { msg = "La fecha de entrega ya pasó. Pon una nueva para recalcular."; tone = "bad"; }
+    else if (meta && rate) { tone = rate >= need ? "ok" : "bad"; msg = rate >= need ? `Vas bien: revisas unos ${fmtN(rate)} por día y necesitas ${fmtN(need)}.` : `Necesitas ${fmtN(need)} por día y vas a unos ${fmtN(rate)}. Te faltan ${fmtN(need - rate)} más por día.`; }
+    else if (meta) msg = `Necesitas revisar ${fmtN(need)} por día hábil.`;
+    let proy = ""; if (pend && rate) { let n = Math.ceil(pend / rate); const d = new Date(); while (n > 0) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w && w < 6) n--; } proy = fmtDia(d.getTime()); }
+    const top = g.map((x) => ({ n: x.name, p: x.total - x.si - x.no })).filter((x) => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 5);
+    const mx = Math.max(1, ...dias.map((k) => byDay[k]));
+    box.innerHTML = `<div class="sh-head"><div class="t"><div class="sh-d">Plan para terminar</div><div class="sh-mb"><span class="disp" style="font-size:1.25rem">${fmtN(pend)} por revisar</span></div></div><button type="button" class="sh-x" data-act="close" aria-label="Cerrar">${ic("x")}</button></div>
+      <div class="card" style="margin-top:10px"><label style="display:flex;align-items:center;gap:10px;justify-content:space-between;font-weight:600">Fecha de entrega<input type="date" id="plMeta" value="${esc(meta)}" style="font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2, transparent);color:inherit"></label>
+        ${meta ? `<div class="tiny" style="margin-top:6px">${fmtN(hab)} día${hab === 1 ? "" : "s"} hábil${hab === 1 ? "" : "es"} (lunes a viernes) hasta el ${esc(fmtDia(Date.parse(meta + "T12:00:00")))}</div>` : `<div class="tiny" style="margin-top:6px">Ponla para saber cuántos revisar por día.</div>`}</div>
+      ${msg ? `<div class="card" style="margin-top:10px;border-color:${tone === "ok" ? "var(--ok, #1f9d6b)" : tone === "bad" ? "var(--bad, #d64545)" : "var(--line2)"}"><b>${esc(msg)}</b></div>` : ""}
+      <dl class="kv"><dt>Revisados</dt><dd>${fmtN(done)} de ${fmtN(tot)} (${tot ? Math.round((done / tot) * 100) : 0}%)</dd><dt>Ritmo</dt><dd>${rate ? `unos ${fmtN(rate)} por día (promedio de los días con revisión de la última semana)` : "todavía no hay revisiones esta semana"}</dd>${proy ? `<dt>A este ritmo terminas</dt><dd>el ${esc(proy)}</dd>` : ""}</dl>
+      ${dias.length ? `<span class="lbl">Revisados por día (2 semanas)</span><div style="display:flex;align-items:flex-end;gap:4px;height:70px;margin-top:6px" role="img" aria-label="Revisados por día">${dias.map((k) => `<div title="${esc(k)}: ${byDay[k]}" style="flex:1;min-width:6px;border-radius:4px 4px 0 0;background:var(--g);height:${Math.max(6, Math.round((byDay[k] / mx) * 70))}px"></div>`).join("")}</div>` : ""}
+      ${top.length ? `<span class="lbl">A quién le falta más</span><ul class="hist">${top.map((x) => `<li><span>${esc(tcase(x.n))}: <b>${fmtN(x.p)}</b> por revisar</span></li>`).join("")}</ul>` : ""}`;
+    box.querySelector("#plMeta").onchange = (e) => { wj("cnlp_meta", e.target.value || ""); sheet.redraw(); };
+  });
+}
+// conteo físico: lo que hay en el salón contra lo registrado, por tipo de artículo
+const CNT_STOP = new Set(["DE", "DEL", "LA", "EL", "CON", "PARA", "Y", "EN", "A", "LOS", "LAS"]);
+const tipoLbl = (ds) => { const w = C.clean(ds).replace(/[^\p{L}\p{N} ]+/gu, " ").split(" ").filter((x) => x && !CNT_STOP.has(x.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))); const t = w.slice(0, 2).join(" ").toLowerCase(); return t ? cap(t) : "Otros"; };
+const tipoDe = (tok) => { const w = C.clean(descOf(tok)).toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Z0-9Ñ ]+/g, " ").split(" ").filter((x) => x && !CNT_STOP.has(x)); return w.slice(0, 2).join(" ") || "OTROS"; };
+function countSheetPick() {
+  sheet.open((box) => {
+    const areas = C.areas().filter((a) => a.total).sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
+    box.innerHTML = `<div class="sh-head"><div class="t"><div class="sh-d">Conteo físico</div><div class="sh-mb"><span class="disp" style="font-size:1.2rem">¿Qué salón vas a contar?</span></div></div><button type="button" class="sh-x" data-act="close" aria-label="Cerrar">${ic("x")}</button></div>
+      <div class="srch" style="margin-top:10px">${ic("search")}<input id="cpq" type="search" placeholder="Buscar salón o área" autocomplete="off" aria-label="Buscar salón o área"></div><div id="cpl" style="margin-top:8px"></div>`;
+    const draw = (q) => { const nq = mpNz(q); box.querySelector("#cpl").innerHTML = areas.filter((a) => !nq || mpNz(a.name).includes(nq)).slice(0, 80).map((a) => `<button type="button" class="set-r" data-act="tcountgo" data-key="${esc(a.name)}">${ic("pin")}<span class="t">${esc(scase(a.name))}<small>${fmtN(a.total)} registrados</small></span>${ic("chev")}</button>`).join("") || `<p class="tiny">Nada con «${esc(q)}».</p>`; };
+    draw(""); box.querySelector("#cpq").oninput = (e) => draw(e.target.value);
+  });
+}
+VIEWS.conteo = {
+  root: false,
+  head: () => ({ t: "Conteo físico", s: scase(U.cur || ""), back: true }),
+  mount(pg) { this.pg = pg; this.render(); },
+  update() { },
+  data() {
+    const toks = Object.keys(C.S.inv.i).filter((t) => C.areaKey(t) === U.cur), g = new Map();
+    for (const t of toks) { const k = tipoDe(t); let x = g.get(k); if (!x) g.set(k, (x = { k, reg: 0, lbl: tipoLbl(descOf(t)) })); x.reg++; }
+    const cnt = (rj("cnlp_conteo", {}) || {})[U.cur] || {};
+    return { list: [...g.values()].sort((a, b) => b.reg - a.reg), cnt, toks };
+  },
+  render() {
+    const { list, cnt } = this.data(), reg = list.reduce((a, x) => a + x.reg, 0), done = list.filter((x) => x.k in cnt), con = done.reduce((a, x) => a + cnt[x.k], 0), regC = done.reduce((a, x) => a + x.reg, 0);
+    const touched = done.length;
+    const row = (x) => { const c = cnt[x.k] || 0, d = c - x.reg, has = x.k in cnt; return `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:8px"><div style="flex:1;min-width:0"><b style="display:block">${esc(x.lbl)}</b><small class="tiny" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Registrados: ${fmtN(x.reg)}${has ? ` · <b style="color:${d === 0 ? "var(--ok, #1f9d6b)" : "var(--bad, #d64545)"}">${d === 0 ? "cuadra" : d > 0 ? "sobran " + fmtN(d) : "faltan " + fmtN(-d)}</b>` : ""}</small></div>
+      <button type="button" class="btn sm" data-act="cnt" data-k="${esc(x.k)}" data-d="-1" aria-label="Uno menos de ${esc(x.lbl)}" style="min-width:46px;font-size:1.35rem;font-weight:700">−</button><b style="min-width:2.4ch;text-align:center;font-size:1.25rem" aria-live="polite">${has ? fmtN(c) : "–"}</b><button type="button" class="btn sm pri" data-act="cnt" data-k="${esc(x.k)}" data-d="1" aria-label="Uno más de ${esc(x.lbl)}" style="min-width:46px;font-size:1.35rem;font-weight:700">+</button></div>`; };
+    this.pg.innerHTML = `<div class="greet"><h1>Cuenta lo que hay</h1><p>Toca <b>+</b> por cada cosa que veas en el salón. La app la compara con lo registrado en el inventario.</p></div>
+      <div class="card" style="display:flex;justify-content:space-around;text-align:center;margin-top:6px"><div><b style="font-size:1.4rem">${fmtN(reg)}</b><small class="tiny" style="display:block">registrados</small></div><div><b style="font-size:1.4rem">${touched ? fmtN(con) : "–"}</b><small class="tiny" style="display:block">contados${touched ? ` (${touched} de ${list.length} tipos)` : ""}</small></div><div><b style="font-size:1.4rem;color:${!touched ? "inherit" : con === regC ? "var(--ok, #1f9d6b)" : "var(--bad, #d64545)"}">${touched ? (con - regC > 0 ? "+" : "") + fmtN(con - regC) : "–"}</b><small class="tiny" style="display:block">diferencia en lo contado</small></div></div>
+      ${list.map(row).join("") || `<div class="empty">Este salón no tiene artículos registrados.</div>`}
+      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 90px"><button type="button" class="btn pri" data-act="cntshare">${ic("share")}Compartir resultado</button><button type="button" class="btn" data-act="cntreset">${ic("undo")}Empezar de nuevo</button></div>`;
+  },
+};
+function cntText() {
+  const v = VIEWS.conteo, { list, cnt } = v.data(); const L2 = [`Conteo físico · ${scase(U.cur)} · ${new Date().toLocaleDateString("es-MX")}`, ""];
+  for (const x of list) { const c = cnt[x.k]; L2.push(`${x.lbl}: registrados ${x.reg}, contados ${c == null ? "sin contar" : c}${c == null ? "" : c === x.reg ? " ✓" : c > x.reg ? ` (sobran ${c - x.reg})` : ` (faltan ${x.reg - c})`}`); }
+  L2.push("", `Contó: ${S.user || ""}`); return L2.join("\n");
+}
+Object.assign(A, {
+  tplan: () => planSheet(),
+  tcount: () => countSheetPick(),
+  tcountgo: (el) => { const k = el.dataset.key; closeThen("sheet", () => go("conteo", k)); },
+  tfalta: () => { if (!window.Mapa) { snack("El mapa no se pudo cargar.", { bad: true }); return; } mpOpen("missing", "", false); },
+  cnt: (el) => { const all = rj("cnlp_conteo", {}) || {}, m = (all[U.cur] = all[U.cur] || {}), k = el.dataset.k; m[k] = Math.max(0, (m[k] || 0) + Number(el.dataset.d)); wj("cnlp_conteo", all); FX.hit("tap"); const y = $("view").scrollTop; VIEWS.conteo.render(); $("view").scrollTop = y; },
+  cntreset: () => { const all = rj("cnlp_conteo", {}) || {}; delete all[U.cur]; wj("cnlp_conteo", all); VIEWS.conteo.render(); snack("Conteo borrado", { icon: "undo" }); },
+  cntshare: async () => { const txt = cntText(); if (navigator.share) { try { await navigator.share({ title: "Conteo físico", text: txt }); return; } catch (e) { if (e.name === "AbortError") return; } } try { await navigator.clipboard.writeText(txt); snack("Resultado copiado. Pégalo en WhatsApp o en un correo.", { icon: "copy" }); } catch (e) { snack("No se pudo copiar.", { bad: true }); } },
 });
 
 window.__app = { MP, openItem, mpPlace, vaReflex, mpFind, mpWhere, CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };
