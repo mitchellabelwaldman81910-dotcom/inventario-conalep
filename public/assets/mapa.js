@@ -150,25 +150,57 @@ const sc = (s) => { s = String(s || ""); if (s !== s.toUpperCase()) return s; re
 
 /* ---------- GPS → plano ---------- */
 const enu = (lat, lon, o) => [(lon - o.lon) * 111320 * Math.cos((o.lat * Math.PI) / 180), -(lat - o.lat) * 110574];
+/* georreferencia: semejanza (giro + escala + traslado) por mínimos cuadrados ponderados por la precisión de cada punto,
+   descarta puntos malos y luego corrige el error local cerca de cada punto de referencia (el plano queda exacto ahí) */
+function simFit(P) {
+  let W = 0; const gm = [0, 0], wm = [0, 0];
+  for (const q of P) { W += q.k; gm[0] += q.g[0] * q.k; gm[1] += q.g[1] * q.k; wm[0] += q.w[0] * q.k; wm[1] += q.w[1] * q.k; }
+  gm[0] /= W; gm[1] /= W; wm[0] /= W; wm[1] /= W;
+  let nr = 0, ni = 0, den = 0, spread = 0;
+  for (const q of P) { const gx = q.g[0] - gm[0], gy = q.g[1] - gm[1], wx = q.w[0] - wm[0], wy = q.w[1] - wm[1]; nr += q.k * (wx * gx + wy * gy); ni += q.k * (wy * gx - wx * gy); den += q.k * (gx * gx + gy * gy); spread = Math.max(spread, Math.hypot(gx, gy)); }
+  let a = [UPM, 0];
+  if (P.length >= 2 && spread >= 12 && den > 0) { a = [nr / den, ni / den]; const m = Math.hypot(a[0], a[1]); if (m < UPM * 0.6 || m > UPM * 1.6) { const k = Math.hypot(nr, ni) || 1; a = [(UPM * nr) / k, (UPM * ni) / k]; } }
+  return { a, b: [wm[0] - (a[0] * gm[0] - a[1] * gm[1]), wm[1] - (a[0] * gm[1] + a[1] * gm[0])] };
+}
+const simTo = (F, g) => [F.a[0] * g[0] - F.a[1] * g[1] + F.b[0], F.a[0] * g[1] + F.a[1] * g[0] + F.b[1]];
 function geoFit(pts) {
   if (!pts || !pts.length) return null;
-  const o = { lat: pts[0].lat, lon: pts[0].lon }, G = pts.map((p) => enu(p.lat, p.lon, o)), Wp = pts.map((p) => [p.x, p.y]);
-  const n = pts.length, gm = [0, 0], wm = [0, 0];
-  for (let i = 0; i < n; i++) { gm[0] += G[i][0] / n; gm[1] += G[i][1] / n; wm[0] += Wp[i][0] / n; wm[1] += Wp[i][1] / n; }
-  let nr = 0, ni = 0, den = 0, spread = 0;
-  for (let i = 0; i < n; i++) {
-    const gx = G[i][0] - gm[0], gy = G[i][1] - gm[1], wx = Wp[i][0] - wm[0], wy = Wp[i][1] - wm[1];
-    nr += wx * gx + wy * gy; ni += wy * gx - wx * gy; den += gx * gx + gy * gy; spread = Math.max(spread, Math.hypot(gx, gy));
+  const o = { lat: pts[0].lat, lon: pts[0].lon };
+  let P = pts.map((p) => ({ g: enu(p.lat, p.lon, o), w: [p.x, p.y], acc: Math.max(1.5, p.acc || 10), k: (p.auto ? 0.5 : 1) / Math.max(4, Math.pow(p.acc || 10, 2)) }));
+  let F = simFit(P), bad = 0;
+  if (P.length >= 4) { // fuera los puntos que no cuadran con los demás (GPS rebotado al calibrar)
+    for (let it = 0; it < 2; it++) { const res = P.map((q) => dist(simTo(F, q.g), q.w) / UPM), srt = res.slice().sort((x, y) => x - y), med = srt[srt.length >> 1], lim = Math.max(7, 3 * med); const keep = P.filter((q, i) => res[i] <= lim); if (keep.length < 3 || keep.length === P.length) break; bad += P.length - keep.length; P = keep; F = simFit(P); }
   }
-  let a = [UPM, 0];
-  if (n >= 2 && spread >= 12 && den > 0) {
-    a = [nr / den, ni / den]; const m = Math.hypot(a[0], a[1]);
-    if (m < UPM * 0.6 || m > UPM * 1.6) { const k = Math.hypot(nr, ni) || 1; a = [(UPM * nr) / k, (UPM * ni) / k]; }
-  }
-  const b = [wm[0] - (a[0] * gm[0] - a[1] * gm[1]), wm[1] - (a[0] * gm[1] + a[1] * gm[0])];
-  return { o, a, b, n, scale: Math.hypot(a[0], a[1]) / UPM };
+  const res = P.map((q) => { const t = simTo(F, q.g); return { t, d: [q.w[0] - t[0], q.w[1] - t[1]] }; });
+  const err = P.length >= 3 ? Math.sqrt(res.reduce((s2, r) => s2 + r.d[0] * r.d[0] + r.d[1] * r.d[1], 0) / res.length) / UPM : null;
+  // corrección local, más fuerte en los puntos medidos con mejor señal (no persigue el ruido del GPS)
+  const R = P.length >= 4 ? res.map((r, i) => { const sh = GEO_DEF2 / (GEO_DEF2 + P[i].acc * P[i].acc); return { t: r.t, d: [r.d[0] * sh, r.d[1] * sh] }; }) : [];
+  return { o, a: F.a, b: F.b, n: pts.length, used: P.length, bad, R, err, scale: Math.hypot(F.a[0], F.a[1]) / UPM };
 }
-const geoTo = (f, lat, lon) => { const g = enu(lat, lon, f.o); return [f.a[0] * g[0] - f.a[1] * g[1] + f.b[0], f.a[0] * g[1] + f.a[1] * g[0] + f.b[1]]; };
+const GEO_DEF2 = 9; // ~3 m de deformación esperada del trazo
+const GEO_S2 = Math.pow(30 * UPM, 2); // la corrección local se desvanece a ~30 m de cada punto
+const geoTo = (f, lat, lon) => {
+  const w = simTo(f, enu(lat, lon, f.o)); if (!f.R || !f.R.length) return w;
+  let sw = 0, cx = 0, cy = 0; for (const r of f.R) { const k = Math.exp(-(Math.pow(w[0] - r.t[0], 2) + Math.pow(w[1] - r.t[1], 2)) / (2 * GEO_S2)); sw += k; cx += k * r.d[0]; cy += k * r.d[1]; }
+  const m = Math.max(1, sw); return [w[0] + cx / m, w[1] + cy / m];
+};
+/* filtro de Kalman sencillo (posición con caminata aleatoria): cada lectura pesa según su precisión;
+   un brinco imposible caminando no mueve el punto hasta que se repite 3 veces */
+function kfStep(kf, w, acc, t, q) {
+  const R = Math.pow(acc * UPM, 2);
+  if (!kf || t - kf.t > 60000) return { x: w[0], y: w[1], v: R, t, out: 0 };
+  const dt = clamp((t - kf.t) / 1000, 0.1, 30), v = kf.v + Math.pow((q || 3) * UPM, 2) * dt, dd = dist(w, [kf.x, kf.y]) / UPM, sd = Math.sqrt(v) / UPM;
+  if (dd > 3 * dt + 2.5 * sd + 1.5 * acc && kf.out < 2) return { x: kf.x, y: kf.y, v, t, out: kf.out + 1, held: true };
+  if (kf.out >= 2) return { x: w[0], y: w[1], v: R, t, out: 0 };
+  const K = v / (v + R); return { x: kf.x + K * (w[0] - kf.x), y: kf.y + K * (w[1] - kf.y), v: (1 - K) * v, t, out: 0 };
+}
+/* punto más cercano sobre los andadores (para pegar el punto azul al pasillo cuando estás afuera) */
+function onWalk(p) {
+  const N = CAMPUS.nodos; let best = null;
+  for (const [a, b] of CAMPUS.andadores) { const A = [N[a].x, N[a].y], B = [N[b].x, N[b].y], vx = B[0] - A[0], vy = B[1] - A[1], L = vx * vx + vy * vy || 1, t = clamp(((p[0] - A[0]) * vx + (p[1] - A[1]) * vy) / L, 0, 1), q = [A[0] + vx * t, A[1] + vy * t], d = dist(p, q); if (!best || d < best.d) best = { q, d }; }
+  return best;
+}
+const inBldg = (p, pad) => CAMPUS.edificios.some((f) => p[0] >= f.r.x0 - pad && p[0] <= f.r.x1 + pad && p[1] >= f.r.y0 - pad && p[1] <= f.r.y1 + pad);
 
 /* ---------- el sol sobre el plantel (posición real para Chetumal: 18.5°N, 88.3°O) ---------- */
 function solPos(d) {
@@ -1273,9 +1305,23 @@ function mount(el, data, opts) {
     setTimeout(() => { try { window.print(); } catch (e) { toast("No se pudo abrir la impresión"); } }, 80);
   }
   /* «estoy aquí» sin GPS: por el letrero de la puerta o eligiendo el lugar */
+  /* al escanear el letrero QR de una puerta sabemos exactamente dónde estás: si el GPS ya tiene permiso, esa lectura
+     se guarda como punto de referencia y el mapa se afina para todos (uno por lugar, se reemplaza con el más nuevo) */
+  async function autoCal(kind, key) {
+    if (!geoOk() || !st.me || !st.me.manual) return;
+    try { if (!navigator.permissions) return; const ps = await navigator.permissions.query({ name: "geolocation" }); if (ps.state !== "granted") return; } catch (e) { return; }
+    const x = st.me.x, y = st.me.y;
+    try {
+      const g = await sample(15000); if (!g || g.acc > 12) return;
+      const id = kind + ":" + key, pts = plan.geo.pts.filter((p) => p.src !== id);
+      pts.push({ lat: +g.lat.toFixed(7), lon: +g.lon.toFixed(7), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, acc: Math.round((g.acc + 4) * 10) / 10, at: Date.now(), auto: 1, src: id });
+      const manual = pts.filter((p) => !p.auto), auto = pts.filter((p) => p.auto).slice(-22); plan.geo.pts = manual.slice(-30).concat(auto);
+      savePlan(); toast("📡 Gracias: tu ubicación afinó el mapa para todos");
+    } catch (e) { }
+  }
   function setHere(kind, key, quiet) {
     let c = null, nm = ""; if (kind === "sec") { const P = M.secs.get(key); if (P) { c = ctr(P.box); nm = P.name; } } else if (kind === "fp") { const b = M.fpMap.get(key); if (b) { c = ctr(b.f.r); nm = fpName(key); } } else if (kind === "room") { const r = M.rooms.get(key); if (r && r.box) { c = ctr(r.box); nm = r.name; } }
-    if (!c) return false; st.me = { x: c[0], y: c[1], acc: 3, manual: true }; nearest(); if (!quiet) toast(`Listo: estás en ${nm}. Las rutas saldrán de aquí.`); need(); return true;
+    if (!c) return false; st.me = { x: c[0], y: c[1], acc: 3, manual: true, at: Date.now() }; nearest(); if (!quiet) toast(`Listo: estás en ${nm}. Las rutas saldrán de aquí.`); need(); return true;
   }
 
   /* ruta de revisión: edificios con artículos sin revisar, en el orden más corto desde la entrada */
@@ -1389,50 +1435,75 @@ function mount(el, data, opts) {
   const geoOk = () => typeof navigator !== "undefined" && navigator.geolocation;
   function gpsCard(msg) {
     const n = plan.geo.pts.length;
-    const steps = `<ol><li>Párate en un lugar que reconozcas en el plano: la entrada principal, la esquina de un edificio, el centro de la cancha.</li><li>Toca ese mismo lugar en el mapa (aparece una cruz).</li><li>Toca «Estoy aquí» y espera unos segundos quieto.</li><li>Repite en otro punto lejano (por ejemplo al fondo, junto al campo). Con 2 o 3 puntos queda bien.</li></ol>`;
+    const steps = `<ol><li>Párate en un lugar que reconozcas en el plano: la entrada principal, la esquina de un edificio, el centro de la cancha.</li><li>Toca ese mismo lugar en el mapa (aparece una cruz).</li><li>Toca «Estoy aquí» y espera unos segundos quieto.</li><li>Repite en otro punto lejano (por ejemplo al fondo, junto al campo). Con 3 o más puntos repartidos (esquinas y centro del plantel) queda muy preciso: el mapa se corrige solo cerca de cada punto.</li></ol>`;
     show("gps", head(fit ? "Tu ubicación en el plantel" : "Ubicarte en el plano", n ? `${n} punto${n === 1 ? "" : "s"} de referencia guardado${n === 1 ? "" : "s"}${n === 1 ? " · agrega otro lejano para más precisión" : ""}` : "Primero hay que enseñarle al mapa dónde está la escuela (solo una vez, para todos)") + `
-      <div class="mpx-bd">${msg ? `<p><b>${esc(msg)}</b></p>` : ""}${st.cal ? `<p>${st.cal.pt ? "Si la cruz está donde estás parado, toca «Estoy aquí». Si no, toca otra vez en el mapa." : "Toca en el mapa el lugar exacto donde estás parado."}</p>` : fit ? `<p>El punto azul eres tú y el abanico muestra hacia dónde miras. Afuera el celular se equivoca unos 5 a 15 metros; dentro de los edificios puede ser más.</p>${n < 2 ? steps : ""}` : steps}</div>
+      <div class="mpx-bd">${msg ? `<p><b>${esc(msg)}</b></p>` : ""}${st.cal ? `<p>${st.cal.pt ? "Si la cruz está donde estás parado, toca «Estoy aquí». Si no, toca otra vez en el mapa." : "Toca en el mapa el lugar exacto donde estás parado."}</p>` : fit ? `<p>El punto azul eres tú y el abanico muestra hacia dónde miras; el círculo es el margen de error.</p>${gpsQual()}${n < 3 ? steps : ""}` : steps}</div>
       <div class="mpx-act">${st.cal ? `<button type="button" class="blue" data-a="calhere"${st.cal.pt ? "" : " disabled"}>${st.cal.pt ? "Estoy aquí" : "Toca tu lugar en el mapa"}</button><button type="button" class="sec" data-a="calend">Listo</button>` : `${fit ? `<button type="button" class="blue" data-a="follow">${st.follow ? "Dejar de seguirme" : "Seguirme"}</button>` : ""}<button type="button" class="${fit ? "sec" : "blue"}" data-a="calstart">${n ? "Agregar punto de referencia" : "Empezar"}</button>${n ? `<button type="button" class="sec" data-a="calclear">Borrar puntos</button>` : ""}`}</div>`);
     need();
   }
-  function sample(ms) {
+  function gpsQual() {
+    const f = fit, me = st.me && !st.me.manual ? st.me : null, q = (m) => (m <= 3 ? "excelente" : m <= 6 ? "buena" : m <= 12 ? "regular" : "débil");
+    const lines = [];
+    if (f) lines.push(f.err != null ? `<b>Plano calibrado:</b> ±${f.err < 1 ? "<1" : nf(Math.round(f.err))} m con ${f.used} punto${f.used === 1 ? "" : "s"}${f.bad ? ` (${f.bad} descartado${f.bad === 1 ? "" : "s"} por no cuadrar)` : ""}` : `<b>Plano calibrado</b> con ${f.n} punto${f.n === 1 ? "" : "s"}: agrega ${3 - f.n} más para afinarlo`);
+    if (me) lines.push(`<b>Tu señal ahora:</b> ±${nf(Math.max(1, Math.round(me.acc)))} m (${q(me.acc)})${me.raw > 15 ? ". Sal a un lugar abierto, lejos de techos y paredes altas, para que mejore." : ""}`);
+    else if (st.watch != null) lines.push("Buscando tu señal… en unos segundos se afina sola.");
+    lines.push("Tip: escanear el letrero QR de una puerta también afina el mapa para todos.");
+    return `<ul style="margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.5">${lines.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+  }
+  function sample(ms, onProg) { // lee el GPS varios segundos quieto y promedia solo las lecturas buenas
     return new Promise((ok, bad) => {
       const got = []; let id = null, done = false;
-      const end = () => { if (done) return; done = true; if (id != null) navigator.geolocation.clearWatch(id); clearTimeout(tm);
+      const end = () => { if (done) return; done = true; if (id != null) navigator.geolocation.clearWatch(id); clearTimeout(tm); clearInterval(chk);
         if (!got.length) return bad(new Error("sin señal"));
-        got.sort((a, b) => a.acc - b.acc); const best = got.slice(0, Math.max(1, Math.ceil(got.length / 2)));
-        let w = 0, la = 0, lo = 0; for (const g of best) { const k = 1 / Math.max(1, g.acc * g.acc); w += k; la += g.lat * k; lo += g.lon * k; }
-        ok({ lat: la / w, lon: lo / w, acc: best[0].acc }); };
+        const amin = Math.min(...got.map((g) => g.acc)); let use = got.filter((g) => g.acc <= Math.max(amin * 1.6, amin + 3));
+        const avg = (L) => { let w = 0, la = 0, lo = 0; for (const g of L) { const k = 1 / Math.max(1, g.acc * g.acc); w += k; la += g.lat * k; lo += g.lon * k; } return { lat: la / w, lon: lo / w }; };
+        let m = avg(use);
+        if (use.length >= 4) { const o = { lat: m.lat, lon: m.lon }, d = use.map((g) => Math.hypot(...enu(g.lat, g.lon, o))), sd = Math.sqrt(d.reduce((s2, x) => s2 + x * x, 0) / d.length); const keep = use.filter((g, i2) => d[i2] <= Math.max(2, 2 * sd)); if (keep.length >= 3) { use = keep; m = avg(use); } }
+        const med = use.map((g) => g.acc).sort((x, y) => x - y)[use.length >> 1];
+        ok({ lat: m.lat, lon: m.lon, acc: Math.max(1.5, use.length >= 5 ? med * 0.6 : med), n: use.length }); };
       const tm = setTimeout(end, ms), t0 = Date.now();
-      const chk = setInterval(() => { if (done) return clearInterval(chk); if (Date.now() - t0 >= 3500 && got.some((g) => g.acc <= 12)) { clearInterval(chk); end(); } }, 500);
-      id = navigator.geolocation.watchPosition((p) => { got.push({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 50 }); if (got.filter((g) => g.acc <= 10).length >= 3) end(); },
-        (e) => { if (!got.length) { done = true; clearTimeout(tm); if (id != null) navigator.geolocation.clearWatch(id); bad(e); } }, { enableHighAccuracy: true, maximumAge: 0, timeout: ms });
+      const chk = setInterval(() => { if (done) return; const good = got.filter((g) => g.acc <= 8).length; if (onProg) onProg(got.length, good, Math.round((Date.now() - t0) / 1000)); if ((Date.now() - t0 >= 8000 && good >= 8) || (Date.now() - t0 >= 12000 && got.some((g) => g.acc <= 12))) end(); }, 500);
+      id = navigator.geolocation.watchPosition((p) => { got.push({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 50 }); },
+        (e) => { if (!got.length && e && e.code === 1) { done = true; clearTimeout(tm); clearInterval(chk); if (id != null) navigator.geolocation.clearWatch(id); bad(e); } }, { enableHighAccuracy: true, maximumAge: 0, timeout: ms });
     });
   }
   const geoErr = (e) => (e && e.code === 1 ? "El celular no dio permiso de ubicación. Actívalo para este sitio en los ajustes del navegador." : "No llegó la señal de ubicación. Sal a un lugar abierto y vuelve a intentar.");
   function onOrient(e) {
     let h = null; if (typeof e.webkitCompassHeading === "number") h = e.webkitCompassHeading; else if (e.absolute && typeof e.alpha === "number") h = 360 - e.alpha;
-    if (h == null) return; const sc2 = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle : 0; st.head = (h + sc2 + 360) % 360; need();
+    if (h == null) return; const sc2 = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle : 0; const hn = (h + sc2 + 360) % 360; if (st.head == null) st.head = hn; else { const d = ((hn - st.head + 540) % 360) - 180; st.head = (st.head + d * 0.25 + 360) % 360; } need(); // suavizado: la flecha no tiembla
   }
   async function startCompass() {
     try { if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") return; } } catch (e) { return; }
     window.addEventListener("deviceorientationabsolute", onOrient); window.addEventListener("deviceorientation", onOrient);
   }
   function stopCompass() { window.removeEventListener("deviceorientationabsolute", onOrient); window.removeEventListener("deviceorientation", onOrient); st.head = null; }
+  /* filtro del punto azul: promedia lecturas según su precisión (Kalman), ignora brincos imposibles caminando
+     y, si estás afuera, lo pega al andador más cercano cuando la señal lo permite */
+  function gpsFix(lat, lon, acc, t) {
+    acc = clamp(acc || 30, 2.5, 300); const w = geoTo(fit, lat, lon);
+    const kf = (st.kf = kfStep(st.kf, w, acc, t)); if (kf.held) return false;
+    if (st.me && st.me.manual && Date.now() - (st.me.at || 0) < 90000 && dist([kf.x, kf.y], [st.me.x, st.me.y]) / UPM < 30) return false; // acabas de decir dónde estás: eso manda un rato
+    let p = [kf.x, kf.y]; const sdm = Math.sqrt(kf.v) / UPM;
+    if (st.snap !== false && !inBldg(p, 1.5 * UPM)) { const q = onWalk(p); if (q && q.d / UPM <= Math.min(6, Math.max(2.5, sdm * 1.5))) p = q.q; }
+    st.me = { x: p[0], y: p[1], acc: Math.max(sdm, fit && fit.err ? fit.err : 0), raw: acc, n: (st.me && !st.me.manual ? st.me.n || 0 : 0) + 1 };
+    return true;
+  }
   function startTrack() {
     if (!geoOk() || st.watch != null || !fit) return;
+    st.kf = null;
     st.watch = navigator.geolocation.watchPosition((p) => {
-      const w = geoTo(fit, p.coords.latitude, p.coords.longitude); st.me = { x: w[0], y: w[1], acc: p.coords.accuracy || 30 }; nearest();
+      if (!gpsFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.timestamp || Date.now())) return;
+      nearest(); if (st.cardKind === "gps" && !st.cal && !card.hidden && Date.now() - (st.gq || 0) > 4000) { st.gq = Date.now(); gpsCard(); }
       if (st.nav) navTick(); else if (st.follow && !cam.anim) lookAt(st.me.x, st.me.y, 0, Math.max(cam.scale, 2.4)); need();
-    }, (e) => { if (e && e.code === 1) { stopTrack(); gpsCard(geoErr(e)); } else if (!st.me) toast("Buscando señal de GPS…"); /* fallas pasajeras: se sigue escuchando */ }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    }, (e) => { if (e && e.code === 1) { stopTrack(); gpsCard(geoErr(e)); } else if (!st.me) toast("Buscando señal de GPS…"); /* fallas pasajeras: se sigue escuchando */ }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     $q('[data-a="gps"]').setAttribute("aria-pressed", "true");
   }
-  function stopTrack() { if (st.nav) { st.nav = null; if (st.ar) arClose(); } if (st.watch != null && geoOk()) navigator.geolocation.clearWatch(st.watch); st.watch = null; st.me = null; st.follow = false; stopCompass(); chip.hidden = true; $q('[data-a="gps"]').setAttribute("aria-pressed", "false"); need(); }
+  function stopTrack() { if (st.nav) { st.nav = null; if (st.ar) arClose(); } if (st.watch != null && geoOk()) navigator.geolocation.clearWatch(st.watch); st.watch = null; st.me = null; st.kf = null; st.follow = false; stopCompass(); chip.hidden = true; $q('[data-a="gps"]').setAttribute("aria-pressed", "false"); need(); }
   function nearest() {
     if (!st.me) return; let best = null;
     for (const f of CAMPUS.edificios) { const dx = Math.max(f.r.x0 - st.me.x, 0, st.me.x - f.r.x1), dy = Math.max(f.r.y0 - st.me.y, 0, st.me.y - f.r.y1), d = Math.hypot(dx, dy) / UPM; if (!best || d < best.d) best = { f, d }; }
     if (!best || best.d > 40) { chip.textContent = "Estás fuera del plantel"; chip.dataset.fp = ""; }
-    else { chip.textContent = (best.d < 3 ? "Estás en " : "Cerca de ") + fpName(best.f.id); chip.dataset.fp = best.f.id; }
+    else { chip.textContent = (best.d < 3 ? "Estás en " : "Cerca de ") + fpName(best.f.id) + (st.me.manual ? "" : ` · ±${Math.max(1, Math.round(st.me.acc))} m`); chip.dataset.fp = best.f.id; }
     chip.hidden = false;
   }
 
@@ -1579,7 +1650,7 @@ function mount(el, data, opts) {
     else if (a === "mdone") { st.measure = null; closeCard(); }
     else if (a === "sun") { st.sun = st.sun === false; openInsights({ keep: true }); need(); }
     else if (a === "sign") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") { const P = M.secs.get(s.sid); if (P) printSigns([P]); } else if (s.kind === "fp") { const b = M.fpMap.get(s.id); if (b && b.secs.length) printSigns(b.secs); } }
-    else if (a === "here2") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") setHere("sec", s.sid); else if (s.kind === "room") setHere("room", s.key); else if (s.kind === "fp") setHere("fp", s.id); }
+    else if (a === "here2") { const s = JSON.parse(card.dataset.state || "{}"), k0 = st.kf, kk = s.kind === "sec" ? ["sec", s.sid] : s.kind === "room" ? ["room", s.key] : s.kind === "fp" ? ["fp", s.id] : null; if (kk && setHere(kk[0], kk[1]) && k0 && dist([k0.x, k0.y], [st.me.x, st.me.y]) / UPM <= 25) autoCal(kk[0], kk[1]); }
     else if (a === "pin") { const s = JSON.parse(card.dataset.state || "{}"); if (s.tok) pinStart(s.tok); }
     else if (a === "pinhere") { const s = JSON.parse(card.dataset.state || "{}"); if (s.tok) pinStart(s.tok, true); }
     else if (a === "pinsave") pinSave(false);
@@ -1631,7 +1702,7 @@ function mount(el, data, opts) {
     else if (a === "calclear") { plan.geo.pts = []; savePlan(); stopTrack(); gpsCard("Puntos borrados. Empieza de nuevo."); }
     else if (a === "calhere") {
       if (!st.cal || !st.cal.pt) return; b.disabled = true; b.textContent = "Leyendo el GPS…";
-      try { const g = await sample(12000); plan.geo.pts.push({ lat: +g.lat.toFixed(7), lon: +g.lon.toFixed(7), x: Math.round(st.cal.pt[0] * 10) / 10, y: Math.round(st.cal.pt[1] * 10) / 10, acc: Math.round(g.acc), at: Date.now() }); if (plan.geo.pts.length > 8) plan.geo.pts = plan.geo.pts.slice(-8); savePlan(); st.cal = { pt: null }; startTrack(); gpsCard(`Punto guardado (precisión ±${Math.round(g.acc)} m).` + (plan.geo.pts.length === 1 ? " Ve a otro punto lejano y agrégalo." : "")); }
+      try { const g = await sample(20000, (n, good, sec) => { b.textContent = `Quieto… ${sec} s · ${good} lecturas buenas`; }); plan.geo.pts.push({ lat: +g.lat.toFixed(7), lon: +g.lon.toFixed(7), x: Math.round(st.cal.pt[0] * 10) / 10, y: Math.round(st.cal.pt[1] * 10) / 10, acc: Math.round(g.acc), at: Date.now() }); if (plan.geo.pts.length > 30) plan.geo.pts = plan.geo.pts.slice(-30); savePlan(); st.cal = { pt: null }; startTrack(); gpsCard(`Punto guardado (precisión ±${Math.round(g.acc)} m).` + (plan.geo.pts.length === 1 ? " Ve a otro punto lejano y agrégalo." : "")); }
       catch (x) { gpsCard(geoErr(x)); }
     }
     else if (a === "here") { if (chip.dataset.fp) openFp(chip.dataset.fp); }
@@ -1684,12 +1755,12 @@ function mount(el, data, opts) {
     here(kind, key) { return setHere(kind, key); },
     filter(q) { setFilt(q); },
     focus(kind, key) { if (kind === "filt") { setFilt(key); return; } if (kind === "search") { inp.value = key; search(key); return; } if (kind === "stops") { openStops(); return; } if (kind === "missing") { openMissing(); return; } if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "itempin") { if (M.byTok.get(key)) { itemCard(key); pinStart(key); } } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
-    stats() { return { secs: [...M.secs.values()].map((P) => ({ sid: P.sid, fp: P.fp.id, areas: P.areas.map((a) => a.key), n: P.n })), rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
+    stats() { return { me: st.me ? { x: Math.round(st.me.x), y: Math.round(st.me.y), acc: Math.round(st.me.acc * 10) / 10 } : null, fit: fit ? { n: fit.n, used: fit.used, err: fit.err } : null, secs: [...M.secs.values()].map((P) => ({ sid: P.sid, fp: P.fp.id, areas: P.areas.map((a) => a.key), n: P.n })), rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
     destroy() { dead = true; arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };
-  if (opts.start && opts.start.here) setTimeout(() => { try { setHere(opts.start.kind, opts.start.key); } catch (e) {} }, 40);
+  if (opts.start && opts.start.here) setTimeout(() => { try { if (setHere(opts.start.kind, opts.start.key)) autoCal(opts.start.kind, opts.start.key); } catch (e) {} }, 40);
   if (opts.start && opts.start.kind) setTimeout(() => { try { if (opts.start.go) api.navigate(opts.start.kind, opts.start.key) || api.focus(opts.start.kind, opts.start.key); else api.focus(opts.start.kind, opts.start.key); } catch (e) {} }, 60);
   return api;
 }
-window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, CAMPUS, route, POI, OFICIAL, secOf };
+window.Mapa = { mount, zonaDe, zonaNombre, geoFit, geoTo, kfStep, onWalk, CAMPUS, route, POI, OFICIAL, secOf };
 })();
