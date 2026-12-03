@@ -44,7 +44,7 @@ U.route("ayuda", (r) => {
       ${glo.length ? `<section id="h-glosario"><div class="hl-sec"><h2>Palabras que verás</h2></div><dl class="hl-glo">${glo.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></section>` : ""}
       ${!words.length && tab === "portal" ? `<section id="h-atajos"><div class="hl-sec"><h2>Atajos de teclado</h2></div><div class="pnl"><div class="keys">${AY.atajos.map(([k, d]) => `<span>${k.split(/\s{2,}/).map((x) => (x === "o" ? " o " : `<kbd>${esc(x.trim())}</kbd>`)).join(" ")}</span><span>${esc(d)}</span>`).join("")}</div></div></section>` : ""}
       ${!topics.length && !faq.length && !glo.length ? U.empty("search", "No encontré «" + q + "»", "Prueba con otra palabra, por ejemplo: etiquetas, importar, trasladar, respaldo, foto, escanear.") : ""}`;
-    $$(".seg button", el).forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
+    $$(".seg button", el).forEach((b) => { b.classList.toggle("on", b.dataset.t === tab); b.setAttribute("aria-selected", b.dataset.t === tab ? "true" : "false"); });
     $("#hlTabs", el).hidden = !!words.length;
     $$(".hlp-toc a[data-k]", el).forEach((a) => (a.hidden = !!words.length && a.dataset.k !== "temas"));
     U.anim && U.anim($("#hlBody", el));
