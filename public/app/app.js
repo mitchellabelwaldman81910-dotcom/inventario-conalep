@@ -1246,6 +1246,8 @@ function openItem(tok, ctxName) {
     const ph = C.photoCount(tok);
     let h = `<div class="sh-head"><div class="t"><div class="sh-mb"><span class="disp">${esc(mbOf(tok))}</span>${m?.e === "si" ? '<span class="stamp si">Presente</span>' : m?.e === "no" ? '<span class="stamp no">No está</span>' : ""}</div><div class="sh-d">${esc(descOf(tok))}</div></div><button type="button" class="sh-x" data-act="close" aria-label="Cerrar">${ic("x")}</button></div>
       <div class="who-row">${av(own)}<span class="t"><small>Resguardante</small><b>${esc(tcase(own))}</b>${areaOf(tok) ? `<small style="margin-top:3px">${ic("pin")} ${esc(scase(areaOf(tok)))}</small>` : ""}</span></div>`;
+    const PL = mpPlace(tok);
+    if (PL) h += `<span class="lbl">Dónde debe estar</span><div class="card" style="margin-top:6px"><div style="font-weight:700">${esc(scase(areaOf(tok) || "Sin área"))}</div>${PL.lugar ? `<div class="tiny" style="margin-top:2px">${esc(PL.lugar)}</div>` : `<div class="tiny" style="margin-top:2px">Su área todavía no está ubicada en el mapa</div>`}${PL.q ? `<div style="margin-top:8px;color:var(--ok, #1f9d6b);font-weight:600">📌 Lugar exacto${PL.q.n ? ": " + esc(PL.q.n) : " marcado en el mapa"}</div>` : `<div class="tiny" style="margin-top:8px">Sin lugar exacto todavía. Márcalo una vez y cualquiera lo encuentra directo.</div>`}<div class="row" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">${PL.q || PL.lugar ? `<button type="button" class="btn sm pri" data-act="igo" data-key="${esc(tok)}">${ic("map")}Cómo llegar</button>` : ""}<button type="button" class="btn sm" data-act="ipin" data-key="${esc(tok)}">📌 ${PL.q ? "Cambiar lugar" : "Marcar lugar exacto"}</button></div></div>`;
     if (markName) {
       h += `<span class="lbl">Revisión${ctx ? "" : " · inventario de " + esc(tcase(own))}</span>
         <div class="mkbig"><button type="button" class="si${m?.e === "si" ? " on" : ""}" data-act="msi">${ic("check")}Presente</button><button type="button" class="no${m?.e === "no" ? " on" : ""}" data-act="mno">${ic("x")}No está</button></div>`;
@@ -1662,7 +1664,7 @@ function scanHist(tok, cls) {
 }
 function scanResult(r) {
   SC.r = r;
-  const body = (tok) => { const meta = metaOf(tok); return `<div class="rbody"><span class="t"><span class="mb">${esc(mbOf(tok))}</span><span>${esc(descOf(tok))}</span>${meta ? `<small>${esc(meta)}</small>` : ""}${r.via ? `<small class="via">${ic("scan")}Encontrado por su número de serie</small>` : ""}</span></div>`; };
+  const body = (tok) => { const meta = metaOf(tok); return `<div class="rbody"><span class="t"><span class="mb">${esc(mbOf(tok))}</span><span>${esc(descOf(tok))}</span>${meta ? `<small>${esc(meta)}</small>` : ""}${r.via ? `<small class="via">${ic("scan")}Encontrado por su número de serie</small>` : ""}${SC.mode === "look" || r.away || r.k === "other" ? (() => { const PL = mpPlace(tok); return PL && PL.txt ? `<small class="via">${ic("pin")}Va en: ${esc(PL.txt)}</small>` : ""; })() : ""}</span></div>`; };
   const head = (cls, icn, t, s) => `<div class="rhead"><span class="rico">${ic(icn, icn === "check" || icn === "x" ? "draw" : "")}</span><span class="t"><b>${t}</b><small>${s || ""}</small></span></div>`;
   let h = "";
   if (r.k === "marked" || r.k === "already" || r.k === "confirm") {
@@ -1752,6 +1754,8 @@ const A = {
   // escáner
   sphoto: () => takeScanPhoto(),
   spendx: () => { $("spend").hidden = true; $("spend").innerHTML = ""; resumeScanSoon(); },
+  igo: (el) => { const tok = el.dataset.key; sheet.close(); if (!$("scan").hidden) closeScan(); setTimeout(() => mpOpen("item", tok, true), 150); },
+  ipin: (el) => { const tok = el.dataset.key; sheet.close(); if (!$("scan").hidden) closeScan(); setTimeout(() => mpOpen("itempin", tok, true), 150); },
   smap: (el) => { const tok = el.dataset.key; closeScan(); setTimeout(() => mpOpen("item", tok, false), 120); },
   sundo: () => { const r = SC.r; if (!r) return; undoMark(r.ctx, r.tok, r.prev); SC.n = Math.max(0, SC.n - 1); SC.hist = SC.hist.filter((h) => h.tok !== r.tok); $("sres").innerHTML = ""; scanHint(); scanProg(); SC.last = { k: "", at: 0 }; },
   sunmark: () => { const r = SC.r; if (!r) return; const prev = C.getMark(r.ctx, r.tok); C.markTo(r.ctx, r.tok, null); FX.hit("undo"); scanHint(); scanProg(); snack("Marca quitada · " + mbOf(r.tok), { action: "Deshacer", onAction: () => undoMark(r.ctx, r.tok, prev) }); },
@@ -2781,6 +2785,9 @@ function vaReflex(text, t) {
   // «¿qué está abierto?» → lugares con horario abiertos ahora
   if (window.Mapa && /^(?:oye |lumen )?(?:que (?:lugares |oficinas |areas )?(?:esta|estan) abiert[oa]s?(?: ahorita| ahora)?|que hay abierto(?: ahorita| ahora)?)$/.test(t)) { say("Te muestro en el mapa qué está abierto ahorita (de los lugares que tienen su horario)."); setTimeout(() => { MP.pending = { kind: "search", key: "abierto" }; if (U.view === "mapa" && MP.ctl) { MP.ctl.focus("search", "abierto"); MP.pending = null; } else goView("mapa"); }, 350); return true; }
   // lugares del plantel: «¿dónde está la biblioteca?», «cómo llego al laboratorio…», «llévame a los baños»
+  // «¿dónde va el 735293?» → dónde debe estar ese artículo, con su lugar exacto
+  const mbw = t.match(/^(?:oye |lumen )?(?:donde (?:esta|va|debe estar|queda|se pone|lo pongo)|llevame al?|ubica(?:me)?(?: el)?)\s+(?:el |la )?(?:marbete |numero |articulo |bien )?(\d{4,8})$/);
+  if (mbw && window.Mapa) { const tok = C.findTok(mbw[1]); if (tok) { const PL = mpPlace(tok) || {}; say(`El ${mbw[1]} (${descOf(tok).split(/[,.;]/)[0].toLowerCase()}) va en ${PL.lugar ? PL.lugar.replace(" · ", " del ") : scase(areaOf(tok) || "un área sin nombre")}${PL.q ? (PL.q.n ? ". Lugar exacto: " + PL.q.n : ". Tiene su lugar exacto marcado") : ""}. Te lo muestro en el mapa.`); setTimeout(() => mpOpen("item", tok, !!(PL.q || PL.lugar)), 350); return true; } }
   const plq = t.match(/^(?:oye |lumen )?(?:donde (?:esta|estan|queda|quedan|se encuentra|se encuentran|encuentro)|como (?:llego|le hago para llegar|voy|me voy)(?: a| al| hasta)?|llevame(?: a| al| hasta)|guiame(?: a| al| hasta)|ubicame|ubica|en que edificio (?:esta|queda))\s+(.+?)$/);
   if (plq && window.Mapa && !/\b(marbete|numero)\b/.test(plq[1]) && !/\d{5,}/.test(plq[1]) && !(/^(llevame|guiame)/.test(t) && VR_SEC.some(([re]) => re.test(plq[1])))) {
     const hit = mpFind(plq[1]);
@@ -3462,14 +3469,15 @@ Object.assign(A, {
 
 /* =================== CEREBRO =================== */
 // La constelación vive en cerebro.js (motor compartido con el portal). Aquí solo se le dan los datos.
-const cbFin = (n) => { try { return !!(C.summaryOf(n) || {}).fin; } catch (e) { return false; } };
+const cbFin = (n) => { try { return !!(C.finOf ? C.finOf(n) : (C.summaryOf(n) || {}).fin); } catch (e) { return false; } };
 function cbSig() { const g = C.groups(); return [g.reduce((a, x) => a + x.si + x.no, 0), C.bajaList().length, C.bajaList().reduce((a, l) => a + Object.keys(l.items || {}).length, 0), C.allPhotos().length].join("|"); }
-function cbData() {
-  const rows = vaRows(), pl = {}, al = {}, fin = {}, ph = new Set(C.allPhotos().map((f) => f.tok));
-  const items = rows.map((x) => {
-    const ak = C.areaKey(x.tok); if (!(x.own in pl)) { pl[x.own] = x.own === C.SIN ? "Sin resguardante" : tcase(x.own); fin[x.own] = cbFin(x.own); } if (!(ak in al)) al[ak] = scase(ak);
-    return { k: x.tok, mb: x.mb, ds: descOf(x.tok), p: x.own, a: ak, s: x.rev === "presente" ? 1 : x.rev === "no_esta" ? 2 : 0, baja: !!C.bajaOf(x.tok) || /^BAJA\b/.test(x.nota || ""), foto: ph.has(x.tok) };
-  });
+function cbData() { // ligero: solo lo que el mapa y el cerebro necesitan (abre más rápido que armar todas las filas)
+  const pl = {}, al = {}, fin = {}, ph = new Set(C.allPhotos().map((f) => f.tok)), items = [];
+  for (const tok in C.S.inv.i) {
+    const own = C.owner(tok), m = C.getMark(own, tok), ak = C.areaKey(tok);
+    if (!(own in pl)) { pl[own] = own === C.SIN ? "Sin resguardante" : tcase(own); fin[own] = cbFin(own); } if (!(ak in al)) al[ak] = scase(ak);
+    items.push({ k: tok, mb: String(mbOf(tok)), ds: descOf(tok), p: own, a: ak, s: m ? (m.e === "si" ? 1 : 2) : 0, baja: !!C.bajaOf(tok) || /^BAJA\b/.test((m && m.n) || ""), foto: ph.has(tok) });
+  }
   return { items, pl, al, fin, listas: C.bajaList().map((l) => ({ id: l.id, name: l.nombre, toks: Object.keys(l.items || {}) })) };
 }
 const CB = { ctl: null, sig: "" };
@@ -3494,12 +3502,26 @@ VIEWS.cerebro = {
 /* =================== MAPA 3D =================== */
 // La maqueta vive en mapa.js (motor compartido con el portal). Usa los mismos datos que el Cerebro.
 const MP = { ctl: null, sig: "" };
-const mpPlan = () => { try { return JSON.parse(localStorage.getItem("cnlp_mapa_plan") || "null"); } catch (e) { return null; } };
+const mpPlan = () => { try { const raw = localStorage.getItem("cnlp_mapa_plan") || "null"; if (MP.pc && MP.pc.raw === raw) return MP.pc.v; const v = JSON.parse(raw); MP.pc = { raw, v }; return v; } catch (e) { return null; } };
+// el plano (con el lugar exacto de cada artículo) se baja una vez por sesión aunque no se abra el mapa
+function mpPlanSync() { if (MP.synced || !navigator.onLine) return; MP.synced = true; C.api("db", { op: "get", path: "mapa/plano" }).then((r) => { if (r && r.exists && r.data) { try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(r.data)); } catch (e) {} } }).catch(() => { MP.synced = false; }); }
+// dónde debe estar un artículo: su salón en el mapa y, si ya lo marcaron, su lugar exacto
+function mpPlace(tok) {
+  if (!window.Mapa) return null; mpPlanSync();
+  let w = {}; try { w = mpWhere("room", C.areaKey(tok)) || {}; } catch (e) {}
+  const q = ((mpPlan() || {}).itp || {})[tok] || null;
+  const lugar = w.none ? "" : [w.sec, w.bld].filter(Boolean).join(" · ") + (w.alta || (q && q.p === 1) ? " · planta alta" : "");
+  return { w, q, lugar, txt: (lugar || "") + (q ? (lugar ? " — " : "") + "📌 " + (q.n || "lugar exacto marcado en el mapa") : "") };
+}
 const mpFid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 let mpSaveT = 0;
 function mpSave(p) {
+  const prev = mpPlan(); if (prev && prev.itp) for (const k in prev.itp) if (!(p.itp && k in p.itp)) (MP.itpDel = MP.itpDel || new Set()).add(k);
   try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(p)); } catch (e) {}
-  clearTimeout(mpSaveT); mpSaveT = setTimeout(() => { C.api("db", { op: "set", path: "mapa/plano", data: p }).catch(() => snack("No se pudo guardar el plano en el servidor. Revisa tu internet y vuelve a intentarlo.", { bad: true })); }, 400);
+  clearTimeout(mpSaveT); mpSaveT = setTimeout(async () => {
+    // lugares exactos que otro celular marcó mientras tanto: se juntan para no borrarlos
+    try { const r = await C.api("db", { op: "get", path: "mapa/plano" }); const sv = r && r.exists && r.data && r.data.itp; if (sv) { p.itp = p.itp || {}; for (const k in sv) { if (MP.itpDel && MP.itpDel.has(k)) continue; if (!p.itp[k] || (sv[k].t || 0) > (p.itp[k].t || 0)) p.itp[k] = sv[k]; } try { localStorage.setItem("cnlp_mapa_plan", JSON.stringify(p)); } catch (e) {} } } catch (e) {}
+    C.api("db", { op: "set", path: "mapa/plano", data: p }).catch(() => snack("No se pudo guardar el plano en el servidor. Revisa tu internet y vuelve a intentarlo.", { bad: true })); }, 400);
 }
 /* ¿dónde está un lugar? (lo usan Lumen y el escáner) */
 const mpNz = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -3568,5 +3590,5 @@ Object.assign(A, {
   mapa: () => goView("mapa"),
 });
 
-window.__app = { MP, vaReflex, mpFind, mpWhere, CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };
+window.__app = { MP, openItem, mpPlace, vaReflex, mpFind, mpWhere, CB, bajaAuto, listaTxt, listaCSV, fotosData, burstStart, bajaPut, bajaOut, vzClean, vzChunks, vzPickVoice, IOS, vaChatType, bajaTxt, bajaCSV, vaTool, vaRows, VA, vaFindName, bajasData, bajaSet, bajaQuita, bajaParse, vaChatOpen, vaChatHear, vaGreet, tab, VIEWS, A, layers: () => L.map((x) => x.id), sheet, etaMins, etaTxt, DIAG, S, C, sync: C.sync, pull: C.pull, addOp: C.addOp, listFor: C.listFor, U, SET, processCode, go, G };
 })();
