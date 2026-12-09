@@ -418,14 +418,14 @@ function mount(el, data, opts) {
   const root = document.createElement("div"); root.className = "mpx";
   root.innerHTML = `<canvas tabindex="0" role="img" aria-label="Mapa 3D del plantel con sus edificios, salones y puntos útiles. Usa «Lugares» para la lista completa."></canvas>
     <div class="mpx-top"><div class="mpx-find"><input type="search" enterkeyhint="search" autocomplete="off" placeholder="¿A dónde vas? Salón, persona o marbete" aria-label="Buscar en el mapa"><button type="button" data-a="clr" aria-label="Borrar búsqueda" hidden>✕</button><button type="button" data-a="mic" aria-label="Buscar hablando" hidden>${IC.mic}</button></div><div class="mpx-res" hidden></div>
-      <div class="mpx-row"><div class="mpx-seg" role="group" aria-label="Colorear por"><button type="button" data-m="rev" aria-pressed="true">Revisión</button><button type="button" data-m="cant" aria-pressed="false">Cantidad</button><button type="button" data-m="baja" aria-pressed="false">Bajas</button></div>
+      <div class="mpx-row"><div class="mpx-seg" role="group" aria-label="Colorear por"><button type="button" data-m="real" aria-pressed="false">Real</button><button type="button" data-m="rev" aria-pressed="true">Revisión</button><button type="button" data-m="cant" aria-pressed="false">Cantidad</button><button type="button" data-m="baja" aria-pressed="false">Bajas</button></div>
         <div class="mpx-seg" data-floors hidden role="group" aria-label="Planta"><button type="button" data-fl="all" aria-pressed="true">Todo</button><button type="button" data-fl="0" aria-pressed="false">P. baja</button><button type="button" data-fl="1" aria-pressed="false">P. alta</button></div>
         <button type="button" class="mpx-chip" data-a="pend" aria-pressed="false" style="background:rgba(8,26,24,.82);border:1px solid rgba(120,230,190,.3);box-shadow:none">Solo pendientes</button>
         <button type="button" class="mpx-chip" data-a="stops" hidden style="background:rgba(42,111,219,.9);color:#fff;box-shadow:none"></button>
         <button type="button" class="mpx-chip" data-a="here" hidden></button></div>
       <div class="mpx-hint" hidden><span></span><button type="button" data-a="hint" aria-label="Cerrar aviso">✕</button></div></div>
     <div class="mpx-tip" hidden></div>
-    <div class="mpx-z"><button type="button" class="mpx-compass" data-a="north" aria-label="Poner el norte arriba">${IC.compass}</button><button type="button" data-a="zi" aria-label="Acercar">+</button><button type="button" data-a="zo" aria-label="Alejar">−</button><button type="button" class="dim" data-a="dim" aria-label="Cambiar entre vista 3D y plano">2D</button><button type="button" class="gps" data-a="gps" aria-label="Mi ubicación" aria-pressed="false">${IC.gps}</button><button type="button" data-a="fit" aria-label="Ver todo el plantel">${IC.fit}</button></div>
+    <div class="mpx-z"><button type="button" class="mpx-compass" data-a="north" aria-label="Poner el norte arriba">${IC.compass}</button><button type="button" data-a="zi" aria-label="Acercar">+</button><button type="button" data-a="zo" aria-label="Alejar">−</button><button type="button" class="dim" data-a="dim" aria-label="Cambiar entre vista 3D y plano">2D</button><button type="button" class="gps" data-a="gps" aria-label="Mi ubicación" aria-pressed="false">${IC.gps}</button><button type="button" data-a="fit" aria-label="Ver todo el plantel">${IC.fit}</button><button type="button" data-a="layers" aria-label="Capas del mapa"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z"/><path d="m2 13.5 10 5.5 10-5.5"/></svg></button></div>
     <div class="mpx-dock"><button type="button" data-a="dir">${IC.list}Lugares</button><button type="button" class="sec" data-a="ins">✨ Análisis</button><div class="mpx-leg"></div></div>
     <div class="mpx-card" hidden></div>
     <div class="mpx-toast" role="status" hidden></div>
@@ -439,7 +439,8 @@ function mount(el, data, opts) {
   const S = { w: 0, h: 0, dpr: 1 };
   const PITCH3 = 0.9, PITCH2 = 1.42;
   const cam = { yaw: 0, pitch: PITCH3, scale: 1, tx: 0, ty: 0, anim: null };
-  const st = { mode: "rev", floor: "all", sel: null, selB: null, selP: null, hl: new Set(), hlPer: null, dirty: true, t0: performance.now(), hover: null, cal: null, me: null, watch: null, head: null, follow: false, cardKind: "", route: null, tour: null, addPoi: null, stack: [], dest: null, steps: null, nav: null, prev: null, ar: null, voice: true };
+  const LAY = (() => { try { return JSON.parse(localStorage.getItem("cnlp_mapa_layers") || "{}") || {}; } catch (e) { return {}; } })();
+  const st = { mode: (() => { try { return localStorage.getItem("cnlp_mapa_mode") || "real"; } catch (e) { return "real"; } })(), floor: "all", sel: null, selB: null, selP: null, hl: new Set(), hlPer: null, dirty: true, t0: performance.now(), hover: null, cal: null, me: null, watch: null, head: null, follow: false, cardKind: "", route: null, tour: null, addPoi: null, stack: [], dest: null, steps: null, nav: null, prev: null, ar: null, voice: true };
   let M = null, polys = [], raf = 0, dead = false, D0 = data;
   let plan = normPlan(opts.plan);
   let fit = geoFit(plan.geo.pts);
@@ -573,8 +574,13 @@ function mount(el, data, opts) {
   }
 
   /* ---------- color ---------- */
+  const WALL = hex("#e6dfcf");
+  function realWall(r) { const k = (hue(r.key || r.name || "") % 9) / 100 - 0.04; return mix(WALL, k > 0 ? [255, 255, 255] : [120, 110, 95], Math.abs(k)); }
+  function realRoof(r) { const f = r.fp && r.fp.f; const base = hex((f && f.c) || "#9aa3a6"), k = ((hue((r.key || r.name || "") + "t") % 11) - 5) / 100; return mix(base, k > 0 ? [255, 255, 255] : [0, 0, 0], Math.abs(k) + 0.04); }
+  function setMode(m) { st.mode = m; try { localStorage.setItem("cnlp_mapa_mode", m); } catch (e) { } root.querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.m === m ? "true" : "false")); legend(); need(); }
   function colorOf(r) {
     if (st.filt) { const c = st.filt.cnt.get(r.key) || 0; return c ? mix(hex("#ffb347"), hex("#ff5d3b"), Math.min(1, Math.log2(1 + c) / Math.log2(1 + st.filt.max))) : hex("#3c4b49"); }
+    if (st.mode === "real" && r.fp) return realWall(r);
     if (!r.n && r.isSec) return st.mode === "cant" ? hex("#3d5a5c") : hex("#7a8985");
     if (st.mode === "cant") return mix(C_LOW, C_HI, Math.log2(1 + r.n) / Math.log2(1 + M.max));
     if (st.mode === "baja") return r.baja ? mix(hex("#7f7a63"), C_BAJA, Math.min(1, (r.baja / r.n) * 1.4)) : hex("#4b6b66");
@@ -584,6 +590,7 @@ function mount(el, data, opts) {
     return c;
   }
   function legend() {
+    if (st.mode === "real" && !st.filt) { leg.innerHTML = `<span><u style="background:#a8473a"></u>Techo de lámina roja</span><span><u style="background:#5a3a34"></u>Techo café</span><span><u style="background:#d6d6cc"></u>Techo blanco</span>`; return; }
     const L = st.mode === "cant" ? [[C_LOW, "Pocos artículos"], [C_HI, "Muchos artículos"]]
       : st.mode === "baja" ? [[C_BAJA, "Con bienes propuestos a baja"], [hex("#4b6b66"), "Sin bajas"]]
         : [[C_OK, "Presentes"], [C_NO, "Faltan o no están"], [C_PEND, "Sin revisar"]];
@@ -593,7 +600,16 @@ function mount(el, data, opts) {
   /* ---------- dibujo ---------- */
   function poly(pts, fill, stroke, lw) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); } }
   const rectPts = (r, z, K) => [proj(r.x0, r.y0, z, K), proj(r.x1, r.y0, z, K), proj(r.x1, r.y1, z, K), proj(r.x0, r.y1, z, K)];
-  function box(b, col, K, tag, edge, topCol) {
+  /* ventanas en los muros (solo de cerca) */
+  function windows(ax, ay, bx, by, z0, z1, K, alpha) {
+    const L = Math.hypot(bx - ax, by - ay), H = z1 - z0, n = Math.floor(L / (3 * UPM)); if (n < 1 || H < 6) return;
+    const a = proj(ax, ay, z0, K), t = proj(ax, ay, z1, K); if (Math.abs(a[1] - t[1]) < 11) return;
+    const fl = Math.max(1, Math.round(H / 16)), P = (u, z) => proj(ax + (bx - ax) * u, ay + (by - ay) * u, z, K);
+    ctx.fillStyle = `rgba(36,56,72,${alpha})`; ctx.strokeStyle = `rgba(255,255,255,${alpha * 0.28})`; ctx.lineWidth = 1;
+    for (let f = 0; f < fl; f++) { const za = z0 + (H * (f + 0.34)) / fl, zb = z0 + (H * (f + 0.8)) / fl;
+      for (let i = 0; i < n; i++) { const u0 = (i + 0.2) / n, u1 = (i + 0.8) / n, q = [P(u0, za), P(u1, za), P(u1, zb), P(u0, zb)]; ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let k = 1; k < 4; k++) ctx.lineTo(q[k][0], q[k][1]); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(q[3][0], q[3][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.stroke(); } }
+  }
+  function box(b, col, K, tag, edge, topCol, win) {
     const { x0, y0, x1, y1, z0, z1 } = b, out = [];
     const sides = [[0, 1, x0, y1, x1, y1], [0, -1, x1, y0, x0, y0], [1, 0, x1, y1, x1, y0], [-1, 0, x0, y0, x0, y1]];
     for (const [nx, ny, ax, ay, bx, by] of sides) {
@@ -601,9 +617,14 @@ function mount(el, data, opts) {
       const shade = 0.58 + 0.11 * (nx * K.c - ny * K.s) + 0.12 * Math.abs(ny * K.c + nx * K.s);
       const pts = [proj(ax, ay, z0, K), proj(bx, by, z0, K), proj(bx, by, z1, K), proj(ax, ay, z1, K)];
       poly(pts, rgb(col, shade), "rgba(3,14,12,.55)"); out.push(pts);
+      if (win && st.detail !== false && cam.scale >= 1.1) windows(ax, ay, bx, by, z0, z1, K, st.mode === "real" ? 0.88 : 0.32);
     }
     const top = rectPts(b, z1, K);
     poly(top, topCol || rgb(mix(col, [255, 255, 255], 0.14), 1), edge || "rgba(3,14,12,.6)", edge && edge !== "rgba(3,14,12,.6)" ? 1.6 : 1);
+    if (win && st.mode === "real" && st.detail !== false && bboxW(top) > 34) { // pretil: el techo se ve hundido dentro de su borde
+      const ix = Math.min(1.4 * UPM, (x1 - x0) * 0.08), iy = Math.min(1.4 * UPM, (y1 - y0) * 0.08), inn = rectPts({ x0: x0 + ix, y0: y0 + iy, x1: x1 - ix, y1: y1 - iy }, z1, K);
+      poly(inn, "rgba(0,0,0,.13)", "rgba(255,255,255,.16)", 1);
+    }
     if (tag) polys.push({ tag, pts: top, side: out });
     return top;
   }
@@ -630,7 +651,8 @@ function mount(el, data, opts) {
       const dimP = st.onlyPend && !(r.n - r.si - r.no > 0); if (dimP) ctx.globalAlpha = Math.min(ctx.globalAlpha, 0.22);
       const bx = r.isSec ? exBox(r, ex) : r.box;
       if (r.isSec && ex > 0.02) { const g = rectPts(bx, PLATE, K); poly(g, "rgba(0,0,0,.22)"); }
-      const top = box(bx, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : ex > 0.5 ? "rgba(255,255,255,.55)" : null);
+      const real = st.mode === "real" && r.fp && !st.filt, roofC = real ? realRoof(r) : null;
+      const top = box(bx, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : ex > 0.5 ? "rgba(255,255,255,.55)" : null, real ? rgb(on || hl ? mix(roofC, [255, 255, 255], 0.25) : roofC, 1) : null, !!r.fp);
       const w = bboxW(top), cx = (top[0][0] + top[2][0]) / 2, cy = (top[0][1] + top[2][1]) / 2;
       if (dimP) { ctx.globalAlpha = 1; continue; }
       if (w > (r.isSec ? (ex > 0.5 ? 22 : 30) : 42)) labels.push([cx, cy, r.isSec ? r.name : corto(r.name), w, 1]);
@@ -645,20 +667,81 @@ function mount(el, data, opts) {
     if (label && cam.scale >= 0.9) { ctx.font = "600 10.5px system-ui,sans-serif"; halo(label, x, y + 9, "#f4fffa"); }
     ctx.restore();
   }
+  /* texturas del suelo: pasto, asfalto, adoquín y tierra, pegadas al plano (se mueven con el mapa) */
+  const PAT = {};
+  function tile(name) {
+    if (name in PAT) return PAT[name]; let c; try { c = document.createElement("canvas"); c.width = c.height = 64; } catch (e) { return (PAT[name] = null); }
+    const g = c.getContext("2d"); if (!g) return (PAT[name] = null); let sd = hue(name) + 1; const rn = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const base = { grass: "#2f5631", green: "#356235", asphalt: "#2a2e30", paving: "#6f6e66", dirt: "#57523f" }[name];
+    g.fillStyle = base; g.fillRect(0, 0, 64, 64);
+    const dots = { grass: ["#3b6c38", "#264927", "#467a40", "#2a5129"], green: ["#427a3d", "#2b562b", "#4f8a46"], asphalt: ["#33383a", "#24282a", "#3b4042"], paving: ["#7a786f", "#64635c"], dirt: ["#625c47", "#4d4836", "#6b654f"] }[name];
+    for (let i = 0; i < 700; i++) { g.fillStyle = dots[i % dots.length]; const z = rn() < 0.85 ? 1 : 2; g.fillRect(Math.floor(rn() * 64), Math.floor(rn() * 64), z, z); }
+    if (name === "paving") { g.strokeStyle = "rgba(0,0,0,.2)"; g.lineWidth = 1; for (let k = 0; k <= 64; k += 8) { g.beginPath(); g.moveTo(k + 0.5, 0); g.lineTo(k + 0.5, 64); g.moveTo(0, k + 0.5); g.lineTo(64, k + 0.5); g.stroke(); } }
+    try { return (PAT[name] = ctx.createPattern(c, "repeat")); } catch (e) { return (PAT[name] = null); }
+  }
+  function fillGround(pts, name, fallback, K) {
+    const pt = st.detail === false ? null : tile(name);
+    if (pt && pt.setTransform && typeof DOMMatrix !== "undefined") { const o = proj(0, 0, 0, K), ax = proj(100, 0, 0, K), ay = proj(0, 100, 0, K); try { pt.setTransform(new DOMMatrix([(ax[0] - o[0]) / 200, (ax[1] - o[1]) / 200, (ay[0] - o[0]) / 200, (ay[1] - o[1]) / 200, o[0], o[1]])); const al = clamp(1.7 - cam.scale * 0.28, 0.3, 1); if (al < 1) poly(pts, fallbackFor(name, fallback)); ctx.globalAlpha *= al; poly(pts, pt); ctx.globalAlpha /= al; return; } catch (e) { } }
+    poly(pts, fallback);
+  }
+  const fallbackFor = (name, fb) => ({ grass: "#2f5631", green: "#356235", asphalt: "#2a2e30", paving: "#6f6e66", dirt: "#57523f" }[name] || fb);
+  const groundOf = (t) => (/Estacionamiento/.test(t) ? "asphalt" : /verde/i.test(t) ? "green" : /Plaza/.test(t) ? "paving" : /Patio/.test(t) ? "dirt" : null);
+  function stalls(r, K) { // cajones del estacionamiento
+    const horiz = r.x1 - r.x0 >= r.y1 - r.y0, step = 2.6 * UPM, deep = Math.min(5 * UPM, (horiz ? r.y1 - r.y0 : r.x1 - r.x0) * 0.4);
+    ctx.strokeStyle = "rgba(235,235,225,.42)"; ctx.lineWidth = Math.max(1, cam.scale * 0.6); ctx.beginPath();
+    if (horiz) for (let x = r.x0 + step; x < r.x1 - 2; x += step) for (const [ya, yb] of [[r.y0 + 2, r.y0 + 2 + deep], [r.y1 - 2 - deep, r.y1 - 2]]) { const a = proj(x, ya, 0, K), b = proj(x, yb, 0, K); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    else for (let y = r.y0 + step; y < r.y1 - 2; y += step) for (const [xa, xb] of [[r.x0 + 2, r.x0 + 2 + deep], [r.x1 - 2 - deep, r.x1 - 2]]) { const a = proj(xa, y, 0, K), b = proj(xb, y, 0, K); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    ctx.stroke();
+  }
+  function drawTree(b, K) {
+    const v = hue(b[0] + "," + b[1]) % 5, g = proj(b[0], b[1], 0, K), r = b[2] * 0.5 * cam.scale, fade = st.route || st.tour ? 0.55 : 1;
+    ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(g[0], g[1], r, r * K.sp, 0, 0, TAU); ctx.fill();
+    if (v === 0 && st.detail !== false) { // palmera
+      const top = proj(b[0], b[1], 24, K); ctx.globalAlpha = fade; ctx.strokeStyle = "#7a6347"; ctx.lineWidth = Math.max(1.2, cam.scale * 1.4); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.quadraticCurveTo(g[0] + r * 0.25, (g[1] + top[1]) / 2, top[0], top[1]); ctx.stroke();
+      ctx.lineCap = "round"; for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + v, L = r * 1.25, ex = top[0] + Math.cos(a) * L, ey = top[1] + Math.sin(a) * L * K.sp * 0.9 + L * 0.25; ctx.strokeStyle = i % 2 ? "#3f7d3a" : "#2e6430"; ctx.lineWidth = Math.max(1.5, cam.scale * 2.2); ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.quadraticCurveTo(top[0] + Math.cos(a) * L * 0.6, top[1] + Math.sin(a) * L * 0.4 * K.sp - L * 0.25, ex, ey); ctx.stroke(); }
+      ctx.lineCap = "butt"; ctx.globalAlpha = 1; return;
+    }
+    const top = proj(b[0], b[1], 14, K); ctx.strokeStyle = "#4a3a28"; ctx.lineWidth = Math.max(1, cam.scale * 1.2); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+    const pal = [["#5aa64f", "#1f5a2c"], ["#6aac57", "#2b6431"], ["#4f9a4a", "#1d4f27"], ["#73b05c", "#335f2b"], ["#5e9d4c", "#24552a"]][v];
+    ctx.globalAlpha = fade;
+    const blobs = st.detail === false ? [[0, 0, 1]] : [[-0.32, 0.08, 0.72], [0.34, 0.06, 0.7], [0.02, -0.28, 0.78]];
+    for (const [ox, oy, k] of blobs) { const cx = top[0] + ox * r, cy = top[1] + oy * r, rr = r * k, gr = ctx.createRadialGradient(cx - rr * 0.35, cy - rr * 0.4, rr * 0.1, cx, cy, rr); gr.addColorStop(0, pal[0]); gr.addColorStop(1, pal[1]); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  const sbY = () => (S.w < 600 ? S.h - 96 : S.h - 20); // en el celular, arriba de los botones de abajo
+  function miniMap() { // vista general en la esquina cuando estás muy cerca; tócala para moverte
+    if (st.mini0 === false || cam.scale < 2.2 || S.w < 360) { st.mini = null; return; }
+    const b = lotBox, W = 96, H = Math.round(W * ((b.y1 - b.y0) / (b.x1 - b.x0))), x = S.w - 18 - W, y = sbY() - 42 - H, sx = W / (b.x1 - b.x0), sy = H / (b.y1 - b.y0), P = (p) => [x + (p[0] - b.x0) * sx, y + (p[1] - b.y0) * sy];
+    st.mini = { x, y, w: W, h: H, b };
+    ctx.save(); ctx.fillStyle = "rgba(6,20,18,.82)"; ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.rect(x - 4, y - 4, W + 8, H + 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#2f5631"; ctx.beginPath(); CAMPUS.lote.forEach((p, i) => { const q = P(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fill();
+    for (const f of CAMPUS.edificios) { const a = P([f.r.x0, f.r.y0]), c = P([f.r.x1, f.r.y1]); ctx.fillStyle = f.c; ctx.fillRect(a[0], a[1], c[0] - a[0], c[1] - a[1]); }
+    const v = [unproj(0, 0), unproj(S.w, 0), unproj(S.w, S.h), unproj(0, S.h)].map(P); ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 1.5; ctx.beginPath(); v.forEach((q, i) => (i ? ctx.lineTo(clamp(q[0], x - 4, x + W + 4), clamp(q[1], y - 4, y + H + 4)) : ctx.moveTo(clamp(q[0], x - 4, x + W + 4), clamp(q[1], y - 4, y + H + 4)))); ctx.closePath(); ctx.stroke();
+    if (st.me) { const q = P([st.me.x, st.me.y]); ctx.fillStyle = "#2a6fdb"; ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.arc(q[0], q[1], 3.5, 0, TAU); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+  }
+  function scaleBar() { // barra de escala, como en los mapas profesionales
+    const ppm = UPM * cam.scale; if (!(ppm > 0)) return; let m = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((v) => v * ppm >= 70) || 500; const w = m * ppm, x = S.w - 18 - w, y = sbY();
+    ctx.save(); ctx.fillStyle = "rgba(6,20,18,.72)"; ctx.fillRect(x - 8, y - 20, w + 16, 28); ctx.strokeStyle = "#f4fffa"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y - 6); ctx.stroke();
+    ctx.font = "600 11px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#f4fffa"; ctx.fillText(m + " m", x + w / 2, y - 6); ctx.restore();
+  }
   function draw(now) {
     if (![cam.yaw, cam.pitch, cam.scale, cam.tx, cam.ty].every(Number.isFinite)) { cam.anim = null; Object.assign(cam, fitTo(lotBox, 0, PITCH3)); }
     const K = cs(); polys = [];
     ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); ctx.clearRect(0, 0, S.w, S.h);
     const t = (now - st.t0) / 1000;
     for (const c of CAMPUS.calles) {
-      poly(rectPts(c.r, 0, K), "#1b2324", "rgba(255,255,255,.05)");
+      fillGround(rectPts(c.r, 0, K), "asphalt", "#1b2324", K); poly(rectPts(c.r, 0, K), null, "rgba(200,198,185,.35)", 2);
       ctx.setLineDash([8, 10]); ctx.strokeStyle = "rgba(240,220,140,.35)"; ctx.lineWidth = 1.5; ctx.beginPath();
       const a = c.v ? proj((c.r.x0 + c.r.x1) / 2, c.r.y0, 0, K) : proj(c.r.x0, (c.r.y0 + c.r.y1) / 2, 0, K), b = c.v ? proj((c.r.x0 + c.r.x1) / 2, c.r.y1, 0, K) : proj(c.r.x1, (c.r.y0 + c.r.y1) / 2, 0, K);
       ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
     }
-    poly(CAMPUS.lote.map((p) => proj(p[0], p[1], 0, K)), "#1f3a2c", "rgba(255,110,90,.55)", 2);
+    fillGround(CAMPUS.lote.map((p) => proj(p[0], p[1], 0, K)), "grass", "#1f3a2c", K);
+    { const L = CAMPUS.lote, hgt = 2 * UPM; ctx.fillStyle = "rgba(214,208,192,.5)"; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], q = [proj(a[0], a[1], 0, K), proj(b[0], b[1], 0, K), proj(b[0], b[1], hgt, K), proj(a[0], a[1], hgt, K)]; ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let k = 1; k < 4; k++) ctx.lineTo(q[k][0], q[k][1]); ctx.closePath(); ctx.fill(); }
+      poly(L.map((p) => proj(p[0], p[1], hgt, K)), null, "rgba(240,236,222,.7)", 1.5); } // barda del plantel
     for (const s of CAMPUS.suelo) {
-      poly(rectPts(s.r, 0, K), s.c, "rgba(255,255,255,.08)");
+      const gk = groundOf(s.t); if (gk) fillGround(rectPts(s.r, 0, K), gk, s.c, K); else poly(rectPts(s.r, 0, K), s.c); poly(rectPts(s.r, 0, K), null, "rgba(255,255,255,.1)");
+      if (gk === "asphalt" && st.detail !== false && cam.scale >= 0.8) stalls(s.r, K);
       if (s.lines) { const m = ctr(s.r); poly(rectPts({ x0: s.r.x0 + 4, y0: s.r.y0 + 4, x1: s.r.x1 - 4, y1: s.r.y1 - 4 }, 0, K), null, "rgba(255,255,255,.35)"); const a = proj(s.r.x0 + 4, m[1], 0, K), b = proj(s.r.x1 - 4, m[1], 0, K); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
     }
     /* sombras reales según la hora (o tinte de noche) */
@@ -674,9 +757,9 @@ function mount(el, data, opts) {
       } else if (sv) { ctx.fillStyle = "rgba(8,16,48,.35)"; ctx.fillRect(0, 0, S.w, S.h); }
     }
     /* andadores */
-    ctx.strokeStyle = "rgba(222,214,180,.16)"; ctx.lineWidth = Math.max(2, 2.2 * UPM * cam.scale * 0.5); ctx.lineCap = "round"; ctx.beginPath();
-    for (const [a, b] of CAMPUS.andadores) { const p = proj(CAMPUS.nodos[a].x, CAMPUS.nodos[a].y, 0, K), q = proj(CAMPUS.nodos[b].x, CAMPUS.nodos[b].y, 0, K); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
-    ctx.stroke(); ctx.lineCap = "butt";
+    { const wW = Math.max(2, 2.4 * UPM * cam.scale * 0.55); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
+      for (const [a, b] of CAMPUS.andadores) { const p = proj(CAMPUS.nodos[a].x, CAMPUS.nodos[a].y, 0, K), q = proj(CAMPUS.nodos[b].x, CAMPUS.nodos[b].y, 0, K); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+      ctx.strokeStyle = "rgba(18,22,18,.45)"; ctx.lineWidth = wW + 2.5; ctx.stroke(); ctx.strokeStyle = st.detail === false ? "rgba(222,214,180,.22)" : "rgba(176,170,154,.82)"; ctx.lineWidth = wW; ctx.stroke(); ctx.lineCap = "butt"; ctx.lineJoin = "miter"; } // banquetas de concreto
     if (M.stageBox) { const sb = M.stageBox; poly(rectPts(sb, 0, K), "rgba(241,192,75,.06)", "rgba(241,192,75,.35)"); const c = proj((sb.x0 + sb.x1) / 2, sb.y0 + 12, 0, K); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "700 12px system-ui,sans-serif"; halo("Por ubicar: todavía sin edificio", c[0], c[1], "#ffd98a"); }
     /* ruta (en el suelo, debajo de los edificios) */
     if (st.teams && st.cardKind === "teams") for (const T of st.teams) { const pts = T.pts.map((p) => proj(p[0], p[1], 0.5, K)); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 8; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.strokeStyle = T.c; ctx.lineWidth = 5; ctx.stroke(); }
@@ -694,15 +777,11 @@ function mount(el, data, opts) {
     const labels = [], pins = [], items = [];
     for (const b of M.fps) items.push([proj(...ctr(b.f.r), 0, K)[2], "fp", b]);
     for (const b of M.stage) items.push([proj(b.x + b.w / 2, b.y + b.d / 2, 0, K)[2], "st", b]);
-    for (const tr of CAMPUS.arboles) items.push([proj(tr[0], tr[1], 0, K)[2], "tr", tr]);
+    if (st.trees !== false) for (const tr of CAMPUS.arboles) items.push([proj(tr[0], tr[1], 0, K)[2], "tr", tr]);
     items.sort((a, b) => a[0] - b[0]);
     for (const [, kind, b] of items) {
       if (kind === "tr") {
-        const g = proj(b[0], b[1], 0, K), top = proj(b[0], b[1], 14, K), r = b[2] * 0.5 * cam.scale;
-        ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(g[0], g[1], r, r * K.sp, 0, 0, TAU); ctx.fill();
-        ctx.strokeStyle = "#4a3a28"; ctx.lineWidth = Math.max(1, cam.scale * 1.2); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
-        const gr = ctx.createRadialGradient(top[0] - r * 0.3, top[1] - r * 0.35, r * 0.1, top[0], top[1], r); gr.addColorStop(0, "#4f9a4a"); gr.addColorStop(1, "#1f5a2c");
-        ctx.globalAlpha = st.route || st.tour ? 0.55 : 1; ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(top[0], top[1], r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+        drawTree(b, K);
         continue;
       }
       if (kind === "fp") {
@@ -736,7 +815,7 @@ function mount(el, data, opts) {
         labels.push([fr[0], fr[1] + 13, b.name + (cam.scale >= 0.9 ? "  ·  " + nf(b.n) : ""), 0, 4]);
       }
     }
-    for (const [r, cx, cy, w] of pins) {
+    if (st.ppl !== false) for (const [r, cx, cy, w] of pins) {
       const ppl = [...r.ppl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4), n = ppl.length, step = Math.min(14, w / (n + 1));
       ppl.forEach(([p], i) => {
         const px = cx + (i - (n - 1) / 2) * step, py = cy - 3, isHl = st.hlPer === p;
@@ -747,15 +826,22 @@ function mount(el, data, opts) {
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (const s of CAMPUS.suelo) { if (cam.scale < 0.7) break; const c = proj(...ctr(s.r), 0, K); ctx.font = "600 10px system-ui,sans-serif"; halo(s.t, c[0], c[1], "rgba(230,240,235,.65)"); }
     for (const c of CAMPUS.calles) { const p = c.v ? proj((c.r.x0 + c.r.x1) / 2, lotBox.y0 + (lotBox.y1 - lotBox.y0) * 0.55, 0, K) : proj(lotBox.x0 + (lotBox.x1 - lotBox.x0) * 0.4, (c.r.y0 + c.r.y1) / 2, 0, K); ctx.font = "600 11px system-ui,sans-serif"; halo(c.t, p[0], p[1], "rgba(240,220,140,.8)"); }
-    for (const [x, y, txt, w, k] of labels) {
-      if (k === 1) { ctx.font = "600 10.5px system-ui,sans-serif"; halo(fitText(txt, w - 6), x, y + 6, "#f4fffa"); }
-      else if (k === 3) { if (cam.scale < 1.1) continue; ctx.font = "600 11px system-ui,sans-serif"; halo(txt, x, y, "#e9efe9"); }
-      else if (k === 4) { ctx.font = "700 11.5px system-ui,sans-serif"; halo(cam.scale < 0.5 ? txt.split("  ·  ")[0] : txt, x, y, "#ffd98a"); }
-      else { ctx.font = "700 11.5px system-ui,sans-serif"; halo(txt, x, y, "#9ff3d2"); }
+    { // nombres sin encimarse: primero edificios, luego lo demás; si no caben, no se dibujan
+      const placed = [], PRI = { 2: 0, 4: 1, 3: 2, 1: 3 }, free = (x0, y0, x1, y1) => !placed.some((q) => x0 < q[2] && x1 > q[0] && y0 < q[3] && y1 > q[1]);
+      const put = (t, x, y, font, fill) => { ctx.font = font; const w = ctx.measureText(t).width + 6; let yy = y; for (const dy of [0, 13, -13]) { yy = y + dy; if (free(x - w / 2, yy - 8, x + w / 2, yy + 8)) { placed.push([x - w / 2, yy - 8, x + w / 2, yy + 8]); halo(t, x, yy, fill); return; } if (font.startsWith("600 10.5")) return; } };
+      for (const [x, y, txt, w, k] of labels.slice().sort((a, b) => PRI[a[4]] - PRI[b[4]])) {
+        if (st.lbl === false && k !== 2) continue;
+        if (k === 1) put(fitText(txt, w - 6), x, y + 6, "600 10.5px system-ui,sans-serif", "#f4fffa");
+        else if (k === 3) { if (cam.scale < 1.1) continue; put(txt, x, y, "600 11px system-ui,sans-serif", "#e9efe9"); }
+        else if (k === 4) put(cam.scale < 0.5 ? txt.split("  ·  ")[0] : txt, x, y, "700 11.5px system-ui,sans-serif", "#ffd98a");
+        else put(txt, x, y, "700 12px system-ui,sans-serif", st.mode === "real" ? "#ffffff" : "#9ff3d2");
+      }
     }
     /* entrada principal y puntos útiles */
     { const g = proj(ENTRADA.x, ENTRADA.y, 0, K); drawPin(g[0], g[1], "🚶", false, "Entrada principal"); polys.push({ tag: { kind: "gate" }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
-    for (const p of plan.poi) { if (p.t === "reporte" && p.estado === "resuelto") continue; const g = proj(p.x, p.y, 0, K), ty = POI[p.t] || POI.otro; drawPin(g[0], g[1], ty.e, st.selP === p.id, p.n || ty.n); polys.push({ tag: { kind: "poi", p }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
+    if (st.pois !== false) for (const p of plan.poi) { if (p.t === "reporte" && p.estado === "resuelto") continue; const g = proj(p.x, p.y, 0, K), ty = POI[p.t] || POI.otro; drawPin(g[0], g[1], ty.e, st.selP === p.id, p.n || ty.n); polys.push({ tag: { kind: "poi", p }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
+    if (st.guia && st.cal && st.cal.guia) { const g = proj(st.guia.g.p[0], st.guia.g.p[1], 0, K); drawPin(g[0], g[1], "📌", true, st.guia.g.n); }
+    if (st.lpPt && st.cardKind === "lp") { const g = proj(st.lpPt[0], st.lpPt[1], 0, K); drawPin(g[0], g[1], "📌", true, ""); }
     /* lugar exacto de los artículos: el elegido y los del salón abierto */
     { const keys = st.sel ? new Set(st.sel.areas ? st.sel.areas.map((a) => a.key) : [st.sel.key]) : null;
       for (const tok in plan.itp) { const on = tok === st.selI; if (!on && !(keys && keys.has((M.byTok.get(tok) || {}).a))) continue; const q = plan.itp[tok], g = proj(q.x, q.y, 0, K); drawPin(g[0], g[1], "📦", on, on ? shortDs(tok) : ""); polys.push({ tag: { kind: "item", tok }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
@@ -805,7 +891,7 @@ function mount(el, data, opts) {
     if (st.prev) stepPreview(now); else if (st.nav) navFollow();
     if (M && stepEx()) st.dirty = true, st.exMoving = true; else st.exMoving = false;
     if (st.ar) arUpdate();
-    if (st.dirty || live()) { st.dirty = false; draw(now); }
+    if (st.dirty || live()) { st.dirty = false; draw(now); if (st.scalebar !== false) scaleBar(); if (st.mini0 !== false) miniMap(); else st.mini = null; }
     if (live()) raf = requestAnimationFrame(frame);
   }
 
@@ -828,6 +914,8 @@ function mount(el, data, opts) {
     const keep = { keep: true };
     if (o.kind === "stops") return openStops(keep);
     if (o.kind === "missing") return openMissing(keep);
+    if (o.kind === "layers") return openLayers(keep);
+    if (o.kind === "lp" && o.pt) return lpCard(o.pt, keep);
     if (o.kind === "item") return itemCard(o.tok, keep);
     if (o.kind === "room") { const r = M.rooms.get(o.key); if (r) return openRoom(r, false, keep); }
     if (o.kind === "sec") { const P = M.secs.get(o.sid); if (P) return openSec(P, false, keep); }
@@ -974,7 +1062,7 @@ function mount(el, data, opts) {
     if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
     savePlan(); rebuild(); updHint(); toast("Lugar guardado"); st.stack.pop(); const r = M.rooms.get(k); if (r) openRoom(r, true, { keep: true });
   }
-  function closeCard() { st.selI = null; st.pinI = null; st.pinPt = null; st.sel = null; st.selB = null; st.selP = null; st.cardKind = ""; st.stack = []; card.hidden = true; $q(".mpx-dock").style.visibility = ""; if (st.addPoi) st.addPoi = null; need(); }
+  function closeCard() { st.guia = null; if (st.cal && st.cal.guia) st.cal = null; st.lpPt = null; st.selI = null; st.pinI = null; st.pinPt = null; st.sel = null; st.selB = null; st.selP = null; st.cardKind = ""; st.stack = []; card.hidden = true; $q(".mpx-dock").style.visibility = ""; if (st.addPoi) st.addPoi = null; need(); }
 
   function openFp(id, editing, opt) {
     const b = M.fpMap.get(id); if (!b) return; st.selB = id; st.sel = null; st.selP = null; need();
@@ -1092,6 +1180,7 @@ function mount(el, data, opts) {
     else if (kind === "room") { const r = M.rooms.get(key); if (!r || !r.fp) return; fpid = r.fp.id; target = { rect: r.fp.f.r }; name = r.name; center = ctr(r.box); if (r.secP) { extra.push(`Está en ${r.secP.name}, ${fpName(r.fp.id)}.`); if (info(r.secP.key).ref) extra.push("Referencia: " + info(r.secP.key).ref); } if ((r.fp.up || r.secP) && info(r.key).p === 1) extra.push("Sube a la planta alta."); if (info(r.key).ref) extra.push("Referencia: " + info(r.key).ref); if (horaWarn(info(r.key))) extra.push(horaWarn(info(r.key))); }
     else if (kind === "fp") { const b = M.fpMap.get(key); if (!b) return; fpid = key; target = { rect: b.f.r }; name = fpName(key); center = ctr(b.f.r); }
     else if (kind === "item") { const it = M.byTok.get(key); if (!it) return; const r = M.rooms.get(it.a == null ? "" : it.a), q = plan.itp[key]; if (!q && !(r && r.fp)) return; name = shortDs(key); if (q) { target = { pt: [q.x, q.y] }; center = [q.x, q.y]; } else { target = { rect: r.fp.f.r }; center = ctr(r.box); } fpid = r && r.fp ? r.fp.id : null; if (r) extra.push(`Va en ${r.name}${r.fp ? ", " + where(r) : ""}.`); if (q && q.p === 1) extra.push("Sube a la planta alta."); if (q && q.n) extra.push("Búscalo: " + q.n + "."); if (!q) extra.push("Todavía no tiene lugar exacto: búscalo dentro del salón."); }
+    else if (kind === "pt") { if (!Array.isArray(key)) return; target = { pt: key }; center = key; name = "el punto marcado"; const nb = nearB(key); if (nb) extra.push(`Está ${nb.d < 2 ? "dentro de" : "junto a"} ${fpName(nb.b.id)}.`); }
     else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return; target = { pt: [p.x, p.y] }; name = p.n || (POI[p.t] || POI.otro).n; center = [p.x, p.y]; if (p.nota) extra.push(p.nota); }
     else return;
     const from = st.me && (fit || st.me.manual) ? [st.me.x, st.me.y] : null;
@@ -1354,6 +1443,14 @@ function mount(el, data, opts) {
     fitView(true, lotBox, true); need();
   }
 
+  /* ---------- capas del mapa ---------- */
+  const LAYS = [["detail", "Detalle realista", "Texturas, ventanas, techos y palmeras"], ["sun", "Sombras del sol", "Según la hora real"], ["trees", "Árboles", ""], ["lbl", "Nombres de salones", "Los edificios siempre se ven"], ["pois", "Puntos útiles", "Baños, bebederos, rampas, reportes…"], ["ppl", "Resguardantes", "Bolitas de colores en cada salón"], ["scalebar", "Barra de escala", "Metros en la esquina"], ["mini0", "Mapa pequeño de ubicación", "Aparece al acercarte; tócalo para moverte"], ["snap", "Pegar mi punto al andador", "Con GPS, cuando estás afuera"]];
+  function openLayers(opt) {
+    const row = ([k, t, d]) => `<button type="button" class="it" data-a="lay" data-k="${k}" role="switch" aria-checked="${st[k] !== false}"><span class="ico">${st[k] !== false ? "✅" : "⬜"}</span><span>${t}${d ? `<small>${d}</small>` : ""}</span></button>`;
+    show("layers", head("Capas del mapa", "Elige qué se ve. Se guarda en este aparato.", true) + `<div class="mpx-bd"><h4>Estilo</h4><div class="seg2" role="group" aria-label="Estilo del mapa">${[["real", "Real"], ["rev", "Revisión"], ["cant", "Cantidad"], ["baja", "Bajas"]].map(([m, t]) => `<button type="button" data-a="lmode" data-mm="${m}" aria-pressed="${st.mode === m}">${t}</button>`).join("")}</div><h4>Mostrar</h4>${LAYS.map(row).join("")}</div>`, Object.assign({ push: true }, opt || {}));
+  }
+  function setLay(k) { st[k] = st[k] === false; const o = {}; for (const [kk] of LAYS) if (st[kk] === false) o[kk] = false; try { localStorage.setItem("cnlp_mapa_layers", JSON.stringify(o)); } catch (e) { } if (k === "sun") st.sunAt = null; openLayers({ keep: true }); need(); }
+
   /* ---------- puntos útiles ---------- */
   function openPoi(p, opt) {
     st.selP = p.id; st.sel = null; st.selB = null; need(); const ty = POI[p.t] || POI.otro;
@@ -1415,7 +1512,7 @@ function mount(el, data, opts) {
   function shrink(file) {
     return new Promise((ok, bad) => {
       const u = URL.createObjectURL(file), im = new Image();
-      im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = 0.8, d = c.toDataURL("image/jpeg", q); while (d.length > 2_000_000 && q > 0.4) { q -= 0.1; d = c.toDataURL("image/jpeg", q); } ok(d); };
+      im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); let q = 0.8, d = c.toDataURL("image/jpeg", q); while (d.length > 2000000 && q > 0.4) { q -= 0.1; d = c.toDataURL("image/jpeg", q); } ok(d); };
       im.onerror = () => { URL.revokeObjectURL(u); bad(new Error("img")); }; im.src = u;
     });
   }
@@ -1438,8 +1535,35 @@ function mount(el, data, opts) {
     const steps = `<ol><li>Párate en un lugar que reconozcas en el plano: la entrada principal, la esquina de un edificio, el centro de la cancha.</li><li>Toca ese mismo lugar en el mapa (aparece una cruz).</li><li>Toca «Estoy aquí» y espera unos segundos quieto.</li><li>Repite en otro punto lejano (por ejemplo al fondo, junto al campo). Con 3 o más puntos repartidos (esquinas y centro del plantel) queda muy preciso: el mapa se corrige solo cerca de cada punto.</li></ol>`;
     show("gps", head(fit ? "Tu ubicación en el plantel" : "Ubicarte en el plano", n ? `${n} punto${n === 1 ? "" : "s"} de referencia guardado${n === 1 ? "" : "s"}${n === 1 ? " · agrega otro lejano para más precisión" : ""}` : "Primero hay que enseñarle al mapa dónde está la escuela (solo una vez, para todos)") + `
       <div class="mpx-bd">${msg ? `<p><b>${esc(msg)}</b></p>` : ""}${st.cal ? `<p>${st.cal.pt ? "Si la cruz está donde estás parado, toca «Estoy aquí». Si no, toca otra vez en el mapa." : "Toca en el mapa el lugar exacto donde estás parado."}</p>` : fit ? `<p>El punto azul eres tú y el abanico muestra hacia dónde miras; el círculo es el margen de error.</p>${gpsQual()}${n < 3 ? steps : ""}` : steps}</div>
-      <div class="mpx-act">${st.cal ? `<button type="button" class="blue" data-a="calhere"${st.cal.pt ? "" : " disabled"}>${st.cal.pt ? "Estoy aquí" : "Toca tu lugar en el mapa"}</button><button type="button" class="sec" data-a="calend">Listo</button>` : `${fit ? `<button type="button" class="blue" data-a="follow">${st.follow ? "Dejar de seguirme" : "Seguirme"}</button>` : ""}<button type="button" class="${fit ? "sec" : "blue"}" data-a="calstart">${n ? "Agregar punto de referencia" : "Empezar"}</button>${n ? `<button type="button" class="sec" data-a="calclear">Borrar puntos</button>` : ""}`}</div>`);
+      <div class="mpx-act">${st.cal ? `<button type="button" class="blue" data-a="calhere"${st.cal.pt ? "" : " disabled"}>${st.cal.pt ? "Estoy aquí" : "Toca tu lugar en el mapa"}</button><button type="button" class="sec" data-a="calend">Listo</button>` : `${fit ? `<button type="button" class="blue" data-a="follow">${st.follow ? "Dejar de seguirme" : "Seguirme"}</button>` : ""}<button type="button" class="blue" data-a="calguide">🧭 Calibración guiada</button><button type="button" class="sec" data-a="calstart">${n ? "Agregar punto a mano" : "Calibrar a mano"}</button>${n ? `<button type="button" class="sec" data-a="calclear">Borrar puntos</button>` : ""}`}</div>`);
     need();
+  }
+  /* calibración guiada: puntos fijos y fáciles de reconocer, repartidos por todo el plantel.
+     Te paras ahí, el celular mide quieto y el punto queda amarrado al lugar exacto del plano (sin tocar el mapa) */
+  const GUIA = () => { const E = (id) => (CAMPUS.edificios.find((f) => f.id === id) || {}).r; const L = [];
+    L.push({ k: "entrada", n: "Entrada principal", d: "Párate en la puerta de entrada, sobre la banqueta de la avenida.", p: [ENTRADA.x, ENTRADA.y] });
+    const lab = E("e3"); if (lab) L.push({ k: "lab", n: "Esquina de " + fpName("e3"), d: "Párate pegado a la esquina de afuera que da hacia el estacionamiento de maestros (arriba a la derecha en el mapa).", p: [lab.x1, lab.y0] });
+    const dom = E("e9"); if (dom) L.push({ k: "domo", n: "Esquina del " + fpName("e9"), d: "Párate en la esquina de abajo a la izquierda del domo (la del lado del patio y la barda).", p: [dom.x0, dom.y1] });
+    const cas = E("e14"); if (cas) L.push({ k: "caseta", n: fpName("e14") || "Caseta", d: "Párate junto a la caseta del fondo del patio.", p: [(cas.x0 + cas.x1) / 2, (cas.y0 + cas.y1) / 2] });
+    const rp = E("e5"); if (rp) L.push({ k: "poniente", n: "Esquina de " + fpName("e5"), d: "Párate en la esquina de arriba a la izquierda de este edificio (la más cercana a la barda poniente).", p: [rp.x0, rp.y0] });
+    return L; };
+  function calGuide(i) {
+    const L = GUIA(); if (i >= L.length) { st.guia = null; st.cal = null; const f = fit; gpsCard(f && f.err != null ? `Listo. Plano calibrado: ±${f.err < 1 ? "<1" : nf(Math.round(f.err))} m con ${f.used} puntos.` : "Listo. Prende tu ubicación para ver tu punto."); return; }
+    const g = L[i], done = plan.geo.pts.some((p) => p.src === "guia:" + g.k); st.guia = { i, g }; st.cal = { pt: g.p, guia: true };
+    show("gps", head(`Calibración guiada · ${i + 1} de ${L.length}`, g.n, true) + `<div class="mpx-bd"><p>${esc(g.d)}</p><p style="font-size:13px;opacity:.8">Está marcado con 📌 en el mapa. Quédate quieto, al aire libre y con el celular en la mano unos 10 a 20 segundos.${done ? " Este punto ya estaba medido: si lo mides de nuevo se reemplaza." : ""}</p></div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="gmeasure">📍 Ya estoy aquí · medir</button><button type="button" class="sec" data-a="gskip">Saltar</button><button type="button" class="sec" data-a="gend">Terminar</button></div>`, { keep: st.cardKind === "gps" });
+    lookAt(g.p[0], g.p[1], 0, Math.max(cam.scale, 2.2)); need();
+  }
+  async function calMeasure(b) {
+    const G = st.guia; if (!G) return; b.disabled = true;
+    try {
+      const r = await sample(20000, (n, good, sec) => { b.textContent = `Quieto… ${sec} s · ${good} lecturas buenas`; });
+      if (r.acc > 25) { toast("La señal está muy débil aquí. Sal a un lugar más abierto y vuelve a intentar."); b.disabled = false; b.textContent = "📍 Intentar otra vez"; return; }
+      plan.geo.pts = plan.geo.pts.filter((p) => p.src !== "guia:" + G.g.k);
+      plan.geo.pts.push({ lat: +r.lat.toFixed(7), lon: +r.lon.toFixed(7), x: Math.round(G.g.p[0] * 10) / 10, y: Math.round(G.g.p[1] * 10) / 10, acc: Math.round(r.acc * 10) / 10, at: Date.now(), src: "guia:" + G.g.k });
+      if (plan.geo.pts.length > 40) plan.geo.pts = plan.geo.pts.slice(-40);
+      savePlan(); toast(`✓ Medido (±${nf(Math.max(1, Math.round(r.acc)))} m). Vamos al siguiente.`); calGuide(G.i + 1);
+    } catch (e) { b.disabled = false; b.textContent = "📍 Intentar otra vez"; toast(geoErr(e)); }
   }
   function gpsQual() {
     const f = fit, me = st.me && !st.me.manual ? st.me : null, q = (m) => (m <= 3 ? "excelente" : m <= 6 ? "buena" : m <= 12 ? "regular" : "débil");
@@ -1572,10 +1696,23 @@ function mount(el, data, opts) {
   const up = (e) => {
     const was = ptr.has(e.pointerId); ptr.delete(e.pointerId); if (!was) return;
     if (ptr.size < 2) pinch = null;
-    if (ptr.size === 0) { if (tap && !tap.moved && performance.now() - tap.t < 500) onTap(tap.x, tap.y); drag = null; tap = null; }
+    if (ptr.size === 0) { if (tap && !tap.moved) { const dt = performance.now() - tap.t; if (dt < 500) onTap(tap.x, tap.y); else if (dt < 2500 && !st.cal && !st.measure && !st.pinI && !st.addPoi) onLong(tap.x, tap.y); } drag = null; tap = null; }
     else if (ptr.size === 1) { const [p] = [...ptr.values()]; drag = { x: p[0], y: p[1] }; }
   };
+  const nearB = (p) => { let best = null; for (const b of M.fps) { const R = b.f.r, d = Math.hypot(Math.max(R.x0 - p[0], 0, p[0] - R.x1), Math.max(R.y0 - p[1], 0, p[1] - R.y1)) / UPM; if (!best || d < best.d) best = { b, d }; } return best; };
+  /* dejar presionado un punto del mapa: qué hacer ahí */
+  function onLong(x, y) {
+    try { navigator.vibrate && navigator.vibrate(25); } catch (e) { } lpCard(unproj(x, y), { push: !card.hidden });
+  }
+  function lpCard(pt, opt) {
+    st.lpPt = pt; const nb = nearB(pt), dE = Math.round(route(null, { pt }).m / 5) * 5;
+    show("lp", head("Este punto", `${nb ? (nb.d < 2 ? "Dentro de " : `A ${nf(Math.max(1, Math.round(nb.d)))} m de `) + esc(fpName(nb.b.id)) : "En el plantel"} · ${nf(dE)} m caminando desde la entrada`, true) + `<div class="mpx-bd"><p style="font-size:13px;opacity:.8">Dejaste presionado aquí. ¿Qué quieres hacer?</p></div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="lpgo">${IC.walk}Cómo llegar aquí</button><button type="button" class="sec" data-a="lphere">📍 Estoy aquí</button><button type="button" class="sec" data-a="lppoi">➕ Punto útil aquí</button><button type="button" class="sec" data-a="lprep">⚠️ Reportar aquí</button><button type="button" class="sec" data-a="lpmeas">📏 Medir desde aquí</button></div>`, Object.assign({ state: { pt } }, opt || {}));
+    need();
+  }
   function onTap(x, y) {
+    if (st.mini && x >= st.mini.x && x <= st.mini.x + st.mini.w && y >= st.mini.y && y <= st.mini.y + st.mini.h) { const m = st.mini, wx = m.b.x0 + ((x - m.x) / m.w) * (m.b.x1 - m.b.x0), wy = m.b.y0 + ((y - m.y) / m.h) * (m.b.y1 - m.b.y0); st.follow = false; lookAt(wx, wy, 0, cam.scale); return; }
+    if (st.cal && st.cal.guia) { toast("Párate en el lugar del 📌 y toca «Ya estoy aquí»"); return; }
     if (st.cal) { st.cal.pt = unproj(x, y); gpsCard(); return; }
     if (st.measure) { st.measure.push(unproj(x, y)); measureCard(); return; }
     if (st.pinI) { st.pinPt = unproj(x, y); pinForm(); return; }
@@ -1604,8 +1741,8 @@ function mount(el, data, opts) {
     const h = hit(x, y), key = h ? (h.r || h.b || h.p || h.kind) : null;
     if (key === st.hover) return; st.hover = key; cv.style.cursor = h ? "pointer" : "grab";
     if (!h) { tip.hidden = true; return; }
-    tip.textContent = h.kind === "room" ? `${h.r.name} · ${nf(h.r.n)}` : h.kind === "fp" ? `${fpName(h.b.id)}${h.b.n ? " · " + nf(h.b.n) : ""}` : h.kind === "poi" ? (h.p.n || (POI[h.p.t] || POI.otro).n) : h.kind === "gate" ? "Entrada principal" : `Por ubicar: ${h.b.name}`;
-    tip.style.left = x + "px"; tip.style.top = y + "px"; tip.hidden = false;
+    tip.textContent = h.kind === "room" || (h.kind === "sec" && h.r) ? `${h.r.name} · ${nf(h.r.n)}` : h.kind === "fp" ? `${fpName(h.b.id)}${h.b.n ? " · " + nf(h.b.n) : ""}` : h.kind === "poi" ? (h.p.n || (POI[h.p.t] || POI.otro).n) : h.kind === "gate" ? "Entrada principal" : h.kind === "item" ? "📦 " + shortDs(h.tok) : h.b && h.b.name ? `Por ubicar: ${h.b.name}` : "";
+    tip.style.left = x + "px"; tip.style.top = y + "px"; tip.hidden = !tip.textContent;
   }
   function setFloor(f) { st.floor = f; root.querySelectorAll("[data-fl]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.fl === f ? "true" : "false")); need(); }
 
@@ -1613,7 +1750,7 @@ function mount(el, data, opts) {
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b || !root.contains(b) || b.disabled) return;
     const a = b.dataset.a, m = b.dataset.m;
-    if (m) { st.mode = m; root.querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.m === m ? "true" : "false")); legend(); need(); return; }
+    if (m) { setMode(m); return; }
     if (b.dataset.fl) { setFloor(b.dataset.fl); return; }
     if (b.dataset.p) { card.querySelectorAll("[data-p]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); return; }
     if (b.dataset.pt) { card.querySelectorAll("[data-pt]").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false")); if (st.addPoi) st.addPoi.t = b.dataset.pt; const es = card.querySelector("[data-estado]"); if (es) es.hidden = b.dataset.pt !== "reporte"; return; }
@@ -1648,7 +1785,7 @@ function mount(el, data, opts) {
     else if (a === "measure") { st.measure = []; measureCard(); }
     else if (a === "mclear") { st.measure = []; measureCard(); }
     else if (a === "mdone") { st.measure = null; closeCard(); }
-    else if (a === "sun") { st.sun = st.sun === false; openInsights({ keep: true }); need(); }
+    else if (a === "sun") { st.sun = st.sun === false; const o = {}; for (const [kk] of LAYS) if (st[kk] === false) o[kk] = false; try { localStorage.setItem("cnlp_mapa_layers", JSON.stringify(o)); } catch (e) { } openInsights({ keep: true }); need(); }
     else if (a === "sign") { const s = JSON.parse(card.dataset.state || "{}"); if (s.kind === "sec") { const P = M.secs.get(s.sid); if (P) printSigns([P]); } else if (s.kind === "fp") { const b = M.fpMap.get(s.id); if (b && b.secs.length) printSigns(b.secs); } }
     else if (a === "here2") { const s = JSON.parse(card.dataset.state || "{}"), k0 = st.kf, kk = s.kind === "sec" ? ["sec", s.sid] : s.kind === "room" ? ["room", s.key] : s.kind === "fp" ? ["fp", s.id] : null; if (kk && setHere(kk[0], kk[1]) && k0 && dist([k0.x, k0.y], [st.me.x, st.me.y]) / UPM <= 25) autoCal(kk[0], kk[1]); }
     else if (a === "pin") { const s = JSON.parse(card.dataset.state || "{}"); if (s.tok) pinStart(s.tok); }
@@ -1657,6 +1794,19 @@ function mount(el, data, opts) {
     else if (a === "pindel") pinSave(true);
     else if (a === "ficha") { const s = JSON.parse(card.dataset.state || "{}"); if (s.tok && opts.onOpen) opts.onOpen("item", s.tok); }
     else if (a === "missing") { st.route = null; openMissing(); }
+    else if (a === "layers") openLayers();
+    else if (a === "lpgo" || a === "lphere" || a === "lppoi" || a === "lprep" || a === "lpmeas") {
+      const pt = (JSON.parse(card.dataset.state || "{}").pt) || st.lpPt; if (!pt) return; st.lpPt = null;
+      if (a === "lpgo") goTo("pt", pt);
+      else if (a === "lphere") { const k0 = st.watch != null ? st.kf : null; st.me = { x: pt[0], y: pt[1], acc: 3, manual: true, at: Date.now() }; nearest(); closeCard();
+        if (k0) { const d = dist([k0.x, k0.y], pt) / UPM; toast(`Tu GPS te marcaba a ${nf(Math.round(d))} m de aquí${d <= 30 ? ". Lo uso para afinar el mapa." : "."}`); if (d <= 30) autoCal("pt", Math.round(pt[0]) + "," + Math.round(pt[1])); }
+        else toast("Listo: las rutas saldrán de este punto"); }
+      else if (a === "lppoi" || a === "lprep") { st.addPoi = { pt, t: a === "lprep" ? "reporte" : "bano" }; poiForm(null); }
+      else { st.measure = [pt]; measureCard(); }
+      need();
+    }
+    else if (a === "lay") setLay(b.dataset.k);
+    else if (a === "lmode") { setMode(b.dataset.mm); openLayers({ keep: true }); }
     else if (a === "openitem") { if (b.dataset.tok) itemCard(b.dataset.tok, { push: true }); }
     else if (a === "addstop") toggleStop(stopKey());
     else if (a === "stops") { st.route = null; openStops(); }
@@ -1700,6 +1850,10 @@ function mount(el, data, opts) {
     else if (a === "calstart") { st.cal = { pt: null }; gpsCard(); }
     else if (a === "calend") { st.cal = null; if (fit) startTrack(); gpsCard(); }
     else if (a === "calclear") { plan.geo.pts = []; savePlan(); stopTrack(); gpsCard("Puntos borrados. Empieza de nuevo."); }
+    else if (a === "calguide") { if (!geoOk()) { gpsCard("Este navegador no puede dar la ubicación."); return; } calGuide(0); }
+    else if (a === "gmeasure") calMeasure(b);
+    else if (a === "gskip") { if (st.guia) calGuide(st.guia.i + 1); }
+    else if (a === "gend") { st.guia = null; st.cal = null; gpsCard(); }
     else if (a === "calhere") {
       if (!st.cal || !st.cal.pt) return; b.disabled = true; b.textContent = "Leyendo el GPS…";
       try { const g = await sample(20000, (n, good, sec) => { b.textContent = `Quieto… ${sec} s · ${good} lecturas buenas`; }); plan.geo.pts.push({ lat: +g.lat.toFixed(7), lon: +g.lon.toFixed(7), x: Math.round(st.cal.pt[0] * 10) / 10, y: Math.round(st.cal.pt[1] * 10) / 10, acc: Math.round(g.acc), at: Date.now() }); if (plan.geo.pts.length > 30) plan.geo.pts = plan.geo.pts.slice(-30); savePlan(); st.cal = { pt: null }; startTrack(); gpsCard(`Punto guardado (precisión ±${Math.round(g.acc)} m).` + (plan.geo.pts.length === 1 ? " Ve a otro punto lejano y agrégalo." : "")); }
@@ -1748,6 +1902,7 @@ function mount(el, data, opts) {
   size(); setData(data); fitView(false); updHint();
   if (data.items.length === 0) { const e2 = document.createElement("div"); e2.style.cssText = "position:absolute;left:0;right:0;bottom:90px;text-align:center;color:rgba(214,240,230,.8);font-size:14px;padding:0 24px;pointer-events:none"; e2.textContent = "Todavía no hay artículos para colocar en el mapa."; root.appendChild(e2); }
   stopsChip();
+  Object.assign(st, LAY); setMode(st.mode);
   const api = {
     setData,
     setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },

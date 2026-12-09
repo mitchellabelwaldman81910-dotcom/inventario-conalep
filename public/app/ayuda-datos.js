@@ -15,7 +15,7 @@ window.AYUDA = {
     {
       id: "mapa", i: "map", t: "Mapa 3D del plantel",
       q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
-      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui recorrido paradas horario abierto cerrado lugar exacto articulo donde va pin",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui recorrido paradas horario abierto cerrado lugar exacto articulo donde va pin estilo real capas presionar minimapa escala",
       pasos: [
         "Ábrelo en Inicio → <b>Mapa 3D</b> o en <b>Más</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
@@ -38,6 +38,10 @@ window.AYUDA = {
         "<b>Letrero QR</b> imprime un letrero para la puerta de cada salón (o de todo un edificio). Quien lo escanee con la app ve el mapa ya parado en ese lugar, y con <b>Estoy aquí</b> las rutas salen de donde estás aunque no haya GPS.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más.",
+        "<b>Estilo «Real»</b> (arriba, junto a Revisión) muestra el plantel como se ve de verdad: techos con su color, muros con ventanas, pasto, banquetas, estacionamientos con cajones, palmeras y la barda. Para ver el avance del inventario cambia a <b>Revisión</b>, <b>Cantidad</b> o <b>Bajas</b>.",
+        "<b>Capas</b> (botón de hojas a la derecha): prende o apaga detalle realista, sombras, árboles, nombres, puntos útiles, resguardantes, barra de escala y el mapa pequeño. Se guarda en tu aparato.",
+        "<b>Deja presionado</b> cualquier punto del mapa para: llegar ahí, decir «Estoy aquí», agregar un punto útil, reportar algo o medir desde ahí. Al acercarte aparece un <b>mapa pequeño</b> en la esquina: tócalo para moverte rápido.",
+        "<b>🧭 Calibración guiada (lo más preciso):</b> en el botón de ubicación toca <b>Calibración guiada</b>. El mapa te lleva a 5 lugares fijos (entrada, esquinas de edificios, caseta); en cada uno te paras, tocas <b>Ya estoy aquí · medir</b> y te quedas quieto unos segundos. No tienes que tocar el mapa, así no hay error de dedo. Para comprobar la precisión, deja presionado el punto exacto donde estás y toca <b>Estoy aquí</b>: te dice a cuántos metros te marcaba el GPS y lo usa para afinar.",
         "<b>Para que tu punto azul sea lo más preciso posible:</b> calibra 4 o más puntos repartidos por el plantel (esquinas y centro), cada uno quieto unos 10 segundos al aire libre. El mapa descarta solo los puntos que no cuadran y se corrige cerca de cada uno. Cada vez que alguien escanea el letrero QR de una puerta con el GPS encendido, el mapa se afina solo para todos. El punto azul se filtra (no brinca), se pega al andador cuando estás afuera, y la etiqueta de arriba dice el margen de error (por ejemplo «±4 m»). Ojo: ningún celular da centímetros; al aire libre lo normal es 3 a 8 m y bajo techo más.",
       ],
     },
@@ -357,7 +361,7 @@ window.AYUDA = {
     {
       id: "mapa", i: "map", t: "Mapa 3D del plantel",
       q: "La escuela real como maqueta: qué hay en cada edificio, quién resguarda y dónde estás tú.",
-      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui recorrido paradas horario abierto cerrado lugar exacto articulo donde va pin",
+      kw: "mapa 3d maqueta plano escuela edificio salon ubicacion gps donde estoy foto fotos calibrar resguardante analisis equipos repartir medir distancia sombra sol letrero qr puerta donde hay estoy aqui recorrido paradas horario abierto cerrado lugar exacto articulo donde va pin estilo real capas presionar minimapa escala",
       pasos: [
         "Ábrelo en el menú, en <b>Inventario → Mapa 3D</b>. El terreno y los edificios están calcados de la vista satelital del plantel.",
         "Cada edificio está dividido como en la distribución oficial de aulas (Edificio A oficinas, D, C, B, E, G, H, transporte ferroviario, autotrónica y domo), con el número de cada aula. Busca «14» o «aula 14» y el mapa te lleva.",
@@ -380,6 +384,10 @@ window.AYUDA = {
         "<b>Letrero QR</b> imprime un letrero para la puerta de cada salón (o de todo un edificio). Quien lo escanee con la app ve el mapa ya parado en ese lugar, y con <b>Estoy aquí</b> las rutas salen de donde estás aunque no haya GPS.",
         "En cada edificio puedes <b>Agregar foto</b>. El plano y las fotos se guardan para todo el equipo.",
         "Botón de ubicación: la primera vez enséñale al mapa dónde está la escuela. Párate en un lugar que reconozcas, tócalo en el mapa y toca <b>Estoy aquí</b>; repite en otro punto lejano. Después verás un punto azul y te dirá en qué edificio estás. Afuera el GPS se equivoca 5 a 15 metros; dentro de los edificios, más.",
+        "<b>Estilo «Real»</b> (arriba, junto a Revisión) muestra el plantel como se ve de verdad: techos con su color, muros con ventanas, pasto, banquetas, estacionamientos con cajones, palmeras y la barda. Para ver el avance del inventario cambia a <b>Revisión</b>, <b>Cantidad</b> o <b>Bajas</b>.",
+        "<b>Capas</b> (botón de hojas a la derecha): prende o apaga detalle realista, sombras, árboles, nombres, puntos útiles, resguardantes, barra de escala y el mapa pequeño. Se guarda en tu aparato.",
+        "<b>Deja presionado</b> cualquier punto del mapa para: llegar ahí, decir «Estoy aquí», agregar un punto útil, reportar algo o medir desde ahí. Al acercarte aparece un <b>mapa pequeño</b> en la esquina: tócalo para moverte rápido.",
+        "<b>🧭 Calibración guiada (lo más preciso):</b> en el botón de ubicación toca <b>Calibración guiada</b>. El mapa te lleva a 5 lugares fijos (entrada, esquinas de edificios, caseta); en cada uno te paras, tocas <b>Ya estoy aquí · medir</b> y te quedas quieto unos segundos. No tienes que tocar el mapa, así no hay error de dedo. Para comprobar la precisión, deja presionado el punto exacto donde estás y toca <b>Estoy aquí</b>: te dice a cuántos metros te marcaba el GPS y lo usa para afinar.",
         "<b>Para que tu punto azul sea lo más preciso posible:</b> calibra 4 o más puntos repartidos por el plantel (esquinas y centro), cada uno quieto unos 10 segundos al aire libre. El mapa descarta solo los puntos que no cuadran y se corrige cerca de cada uno. Cada vez que alguien escanea el letrero QR de una puerta con el GPS encendido, el mapa se afina solo para todos. El punto azul se filtra (no brinca), se pega al andador cuando estás afuera, y la etiqueta de arriba dice el margen de error (por ejemplo «±4 m»). Ojo: ningún celular da centímetros; al aire libre lo normal es 3 a 8 m y bajo techo más.",
       ],
     },
