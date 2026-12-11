@@ -450,6 +450,7 @@ function mount(el, data, opts) {
     p = p && typeof p === "object" ? JSON.parse(JSON.stringify(p)) : {};
     for (const k of ["asg", "room", "names", "fotos", "info", "sec", "bmap"]) if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {};
     if (!p.geo || typeof p.geo !== "object") p.geo = {}; if (!Array.isArray(p.geo.pts)) p.geo.pts = [];
+    if (!p.look || typeof p.look !== "object" || Array.isArray(p.look)) p.look = {}; for (const k in p.look) { const L = p.look[k]; if (!L || !Array.isArray(L.v)) delete p.look[k]; else L.v = L.v.slice(-10); }
     if (!Array.isArray(p.trees)) p.trees = []; p.trees = p.trees.filter((t) => t && typeof t.x === "number" && typeof t.y === "number" && ["pc", "pg", "ap", "ag"].includes(t.t)).slice(-800);
     if (!Array.isArray(p.walks)) p.walks = []; p.walks = p.walks.filter((w) => w && w.s > 0 && w.m > 0 && w.from && w.to).slice(-150);
     if (!p.itp || typeof p.itp !== "object" || Array.isArray(p.itp)) p.itp = {}; for (const k in p.itp) { const q = p.itp[k]; if (!q || typeof q.x !== "number" || typeof q.y !== "number") delete p.itp[k]; }
@@ -577,7 +578,25 @@ function mount(el, data, opts) {
 
   /* ---------- color ---------- */
   const WALL = hex("#e6dfcf");
-  function realWall(r) { const k = (hue(r.key || r.name || "") % 9) / 100 - 0.04; return mix(WALL, k > 0 ? [255, 255, 255] : [120, 110, 95], Math.abs(k)); }
+  /* fachada: versión del edificio creada con una foto de afuera (color de muros, ventanas y la foto en ese lado) */
+  const lookOf = (id) => { const L = plan.look && plan.look[id]; if (!L || !L.v || L.cur == null || L.cur < 0) return null; return L.v[L.cur] || null; };
+  const LKIMG = new Map();
+  function lookImg(bid, v) {
+    if (!v || !v.fid || !opts.fotoGet) return null; const k = bid + "/" + v.fid; let e = LKIMG.get(k);
+    if (!e) { e = { img: null }; LKIMG.set(k, e); Promise.resolve(thumbs.get(k) || opts.fotoGet(bid, v.fid)).then((src) => { const im = new Image(); im.onload = () => { e.img = im; need(); }; im.src = src; }).catch(() => { }); }
+    return e.img;
+  }
+  function drawFacade(img, R, side, ax, ay, bx, by, z0, z1, K, shade, pts) {
+    const W = R.x1 - R.x0 || 1, H = R.y1 - R.y0 || 1;
+    const u = (x, y) => (side === "n" ? (R.x1 - x) / W : side === "s" ? (x - R.x0) / W : side === "w" ? (y - R.y0) / H : (R.y1 - y) / H);
+    let P = [ax, ay], Q = [bx, by], uP = clamp(u(ax, ay), 0, 1), uQ = clamp(u(bx, by), 0, 1); if (uQ < uP) { [P, Q] = [Q, P]; [uP, uQ] = [uQ, uP]; } if (uQ - uP < 0.01) return false;
+    const O = proj(P[0], P[1], z1, K), X = proj(Q[0], Q[1], z1, K), Y = proj(P[0], P[1], z0, K);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); ctx.clip();
+    ctx.transform(X[0] - O[0], X[1] - O[1], Y[0] - O[0], Y[1] - O[1], O[0], O[1]);
+    try { ctx.drawImage(img, img.width * uP, img.height * 0.1, img.width * (uQ - uP), img.height * 0.8, 0, 0, 1, 1); } catch (e) { }
+    ctx.restore(); poly(pts, `rgba(0,0,0,${Math.max(0, (0.82 - shade) * 0.7)})`, "rgba(3,14,12,.55)"); return true;
+  }
+  function realWall(r) { const lk = r.fp && lookOf(r.fp.id); if (lk && lk.wall) return mix(hex(lk.wall), [0, 0, 0], (hue(r.key || "") % 5) / 100); const k = (hue(r.key || r.name || "") % 9) / 100 - 0.04; return mix(WALL, k > 0 ? [255, 255, 255] : [120, 110, 95], Math.abs(k)); }
   function realRoof(r) { const f = r.fp && r.fp.f; const base = hex((f && f.c) || "#9aa3a6"), k = ((hue((r.key || r.name || "") + "t") % 11) - 5) / 100; return mix(base, k > 0 ? [255, 255, 255] : [0, 0, 0], Math.abs(k) + 0.04); }
   function setMode(m) { st.mode = m; try { localStorage.setItem("cnlp_mapa_mode", m); } catch (e) { } root.querySelectorAll("[data-m]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.m === m ? "true" : "false")); legend(); need(); }
   function colorOf(r) {
@@ -603,11 +622,11 @@ function mount(el, data, opts) {
   function poly(pts, fill, stroke, lw) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); } }
   const rectPts = (r, z, K) => [proj(r.x0, r.y0, z, K), proj(r.x1, r.y0, z, K), proj(r.x1, r.y1, z, K), proj(r.x0, r.y1, z, K)];
   /* ventanas en los muros (solo de cerca) */
-  function windows(ax, ay, bx, by, z0, z1, K, alpha) {
+  function windows(ax, ay, bx, by, z0, z1, K, alpha, wc) {
     const L = Math.hypot(bx - ax, by - ay), H = z1 - z0, n = Math.floor(L / (3 * UPM)); if (n < 1 || H < 6) return;
     const a = proj(ax, ay, z0, K), t = proj(ax, ay, z1, K); if (Math.abs(a[1] - t[1]) < 11) return;
     const fl = Math.max(1, Math.round(H / 16)), P = (u, z) => proj(ax + (bx - ax) * u, ay + (by - ay) * u, z, K);
-    ctx.fillStyle = `rgba(36,56,72,${alpha})`; ctx.strokeStyle = `rgba(255,255,255,${alpha * 0.28})`; ctx.lineWidth = 1;
+    const gc = wc ? hex(wc) : [36, 56, 72]; ctx.fillStyle = `rgba(${gc[0]},${gc[1]},${gc[2]},${alpha})`; ctx.strokeStyle = `rgba(255,255,255,${alpha * 0.28})`; ctx.lineWidth = 1;
     for (let f = 0; f < fl; f++) { const za = z0 + (H * (f + 0.34)) / fl, zb = z0 + (H * (f + 0.8)) / fl;
       for (let i = 0; i < n; i++) { const u0 = (i + 0.2) / n, u1 = (i + 0.8) / n, q = [P(u0, za), P(u1, za), P(u1, zb), P(u0, zb)]; ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let k = 1; k < 4; k++) ctx.lineTo(q[k][0], q[k][1]); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(q[3][0], q[3][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.stroke(); } }
   }
@@ -619,7 +638,9 @@ function mount(el, data, opts) {
       const shade = 0.58 + 0.11 * (nx * K.c - ny * K.s) + 0.12 * Math.abs(ny * K.c + nx * K.s);
       const pts = [proj(ax, ay, z0, K), proj(bx, by, z0, K), proj(bx, by, z1, K), proj(ax, ay, z1, K)];
       poly(pts, rgb(col, shade), "rgba(3,14,12,.55)"); out.push(pts);
-      if (win && st.detail !== false && cam.scale >= 1.1) windows(ax, ay, bx, by, z0, z1, K, st.mode === "real" ? 0.88 : 0.32);
+      const fpo = tag && tag.r && tag.r.fp, lk = fpo && st.mode === "real" && !st.filt ? lookOf(fpo.id) : null, sk = ny === 1 ? "s" : ny === -1 ? "n" : nx === 1 ? "e" : "w";
+      if (lk && lk.side === sk && st.detail !== false) { const im = lookImg(fpo.id, lk); if (im && drawFacade(im, fpo.f.r, sk, ax, ay, bx, by, z0, z1, K, shade, pts)) continue; }
+      if (win && st.detail !== false && cam.scale >= 1.1) windows(ax, ay, bx, by, z0, z1, K, st.mode === "real" ? 0.88 : 0.32, lk && lk.win);
     }
     const top = rectPts(b, z1, K);
     poly(top, topCol || rgb(mix(col, [255, 255, 255], 0.14), 1), edge || "rgba(3,14,12,.6)", edge && edge !== "rgba(3,14,12,.6)" ? 1.6 : 1);
@@ -927,6 +948,7 @@ function mount(el, data, opts) {
     if (o.kind === "layers") return openLayers(keep);
     if (o.kind === "dev") return devCard(keep);
     if (o.kind === "trees") return treeCard(keep);
+    if (o.kind === "facade" && o.id) return facadeCard(o.id, keep);
     if (o.kind === "walk") return walkSetup();
     if (o.kind === "lp" && o.pt) return lpCard(o.pt, keep);
     if (o.kind === "item") return itemCard(o.tok, keep);
@@ -1089,7 +1111,7 @@ function mount(el, data, opts) {
       show("fp", head(fpName(id) + (fpSub(id) ? " · " + fpSub(id) : ""), b.areas.length ? `${nf(b.n)} artículos en ${nf(b.areas.length)} área${b.areas.length === 1 ? "" : "s"}${b.up ? " · 2 plantas" : ""} · ${pct}% revisado` : b.secs.length ? `${b.secs.length} secciones del plano` : "Todavía no dices qué hay aquí") + `
         <div class="mpx-bd">${b.n ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}${pl}<h4>Fotos del edificio</h4>${photoStrip(id, fpName(id))}
           ${b.secs.length ? `<h4>Secciones en orden</h4>${secList}${extra ? `<h4>Otras áreas en este edificio</h4>${extra}` : ""}` : b.rooms.length ? (b.up ? `<h4>Planta baja</h4>${list(0)}<h4>Planta alta</h4>${list(1)}` : `<h4>Lugares en este edificio</h4>${list(0)}`) : `<p>Toca «Decir qué hay aquí» y marca los grupos de áreas que están en este edificio (por ejemplo «Edificio B» o «Talleres y laboratorios»). Después puedes mover un salón suelto o ponerle planta alta desde «Editar lugar».</p>`}</div>
-        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button>${stopBtn({ k: "fp", v: id })}${b.secs.length && QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letreros QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
+        <div class="mpx-act"><button type="button" class="blue" data-a="go">${IC.walk}Cómo llegar</button><button type="button" class="sec" data-a="fpedit">${IC.edit}${b.secs.length || b.rooms.length ? "Editar edificio" : "Decir qué hay aquí"}</button>${stopBtn({ k: "fp", v: id })}${opts.fotoPut ? `<button type="button" class="sec" data-a="facade">📸 Fachada</button>` : ""}${b.secs.length && QRENC() && opts.link ? `<button type="button" class="sec" data-a="sign">🖨️ Letreros QR</button>` : ""}<button type="button" class="sec" data-a="share">${IC.share}Compartir</button></div>`, Object.assign({ state: { id } }, opt || {}));
       card.dataset.fp = id; loadThumbs();
       const pad = Math.max(f.r.x1 - f.r.x0, f.r.y1 - f.r.y0) * 0.2; fitView(true, { x0: f.r.x0 - pad, y0: f.r.y0 - pad, x1: f.r.x1 + pad, y1: f.r.y1 + pad }, true);
     } else {
@@ -1215,9 +1237,16 @@ function mount(el, data, opts) {
       if (!window.speechSynthesis) return;
       const u = new SpeechSynthesisUtterance(t), vs = speechSynthesis.getVoices();
       const v = vs.find((x) => /^es[-_]MX/i.test(x.lang)) || vs.find((x) => /^es[-_](US|419)/i.test(x.lang)) || vs.find((x) => /^es/i.test(x.lang));
-      u.lang = (v && v.lang) || "es-MX"; if (v) u.voice = v; u.rate = 1.03; speechSynthesis.cancel(); speechSynthesis.speak(u);
+      u.lang = (v && v.lang) || "es-MX"; if (v) u.voice = v; u.rate = 1.03; u.volume = 1;
+      // en Android, cancelar y hablar en el mismo instante a veces se queda callado: se espera un momento
+      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) { } }, 120); } else speechSynthesis.speak(u);
+      if (speechSynthesis.paused) speechSynthesis.resume();
     } catch (e) {}
   }
+  /* el iPhone solo deja hablar si la primera frase sale de un toque: se "despierta" la voz con el primer toque del mapa */
+  let voiceReady = false;
+  function voiceUnlock() { if (voiceReady || !window.speechSynthesis) return; voiceReady = true; try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "es-MX"; speechSynthesis.speak(u); speechSynthesis.getVoices(); } catch (e) { } }
+  function voiceTest() { const was = st.voice; st.voice = true; speak("Hola. Así suena la guía por voz del mapa."); st.voice = was; if (!window.speechSynthesis) toast("Este navegador no tiene voz. Prueba con Chrome o Safari."); }
   const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
 
   /* ---------- recorrido en 3D: la cámara vuela por la ruta ---------- */
@@ -1490,7 +1519,7 @@ function mount(el, data, opts) {
       <label class="fld"><span>Voy a</span><select data-v="wto">${placeOpts(to)}</select></label>
       <p style="font-size:13px;opacity:.8">Párate en la banqueta frente a la entrada del lugar de salida. Al tocar <b>Iniciar</b> empieza el temporizador y la voz te guía. Camina normal y toca <b>Llegué</b> frente a la entrada del destino. El mapa guarda el tiempo, aprende tu paso y usa el GPS del camino para afinar la posición.</p>
       ${st.spd ? `<p style="font-size:13px">Paso aprendido: <b>${st.spd.toFixed(2)} m/s</b> (${st.spdN} recorrido${st.spdN === 1 ? "" : "s"})</p>` : ""}</div>
-      <div class="mpx-act"><button type="button" class="blue" data-a="walkstart">▶ Iniciar</button><button type="button" class="sec" data-a="back">Cancelar</button></div>`, { push: true });
+      <div class="mpx-act"><button type="button" class="blue" data-a="walkstart">▶ Iniciar</button><button type="button" class="sec" data-a="vtest">🔊 Probar voz</button><button type="button" class="sec" data-a="back">Cancelar</button></div>`, { push: true });
   }
   function walkStart() {
     const f = card.querySelector('[data-v="wfrom"]').value, t = card.querySelector('[data-v="wto"]').value;
@@ -1500,7 +1529,7 @@ function mount(el, data, opts) {
     const a0 = A.pt || route(null, A).end, r = routeN(a0, B), steps = indicaciones(r, placeName(t), r.end, []);
     const cum = [0]; for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + dist(r.pts[i - 1], r.pts[i]) / UPM);
     const W = (st.walk = { from: f, to: t, a: a0, b: r.end, r, steps, cum, t0: Date.now(), fx: [], said: 0, min: 0 });
-    st.route = r; st.tour = null; st.voiceWas = st.voice; st.voice = true;
+    st.route = r; st.tour = null; st.voiceWas = st.voice; st.voice = true; voiceUnlock();
     if (geoOk()) W.wid = navigator.geolocation.watchPosition((p) => { W.fx.push({ t: Date.now() - W.t0, lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 50 }); if (fit && st.watch == null) { gpsFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.timestamp || Date.now()); need(); } }, () => { }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     speak(`Recorrido a ${placeName(t)}. Son unos ${Math.round(r.m / 5) * 5 || 5} metros. ${steps[0] ? steps[0].t : ""}`);
     W.tick = setInterval(walkTick, 1000); walkCard(); fitView(true, bboxPts(r.pts), true); need();
@@ -1560,7 +1589,7 @@ function mount(el, data, opts) {
     const me = st.me && !st.me.manual ? st.me : null;
     show("dev", head("🛠️ Modo desarrollador", "Datos que el mapa usa y aprende", true) + `<div class="mpx-bd">
       <h4>En vivo</h4><p style="font-size:13px;line-height:1.6">GPS: ${st.watch != null ? (me ? `±${nf(Math.round(me.raw || 0))} m crudo → ±${nf(Math.max(1, Math.round(me.acc)))} m filtrado · ${me.n || 0} lecturas` : "esperando señal…") : "apagado"}<br>Plano: ${f ? (f.err != null ? `±${f.err < 1 ? "<1" : f.err.toFixed(1)} m · ${f.used} de ${f.n} puntos${f.bad ? ` (${f.bad} descartados)` : ""} · escala ${(f.scale * 100).toFixed(1)}%` : `${f.n} punto${f.n === 1 ? "" : "s"} (faltan para medir el error)`) : "sin calibrar"}<br>Paso para tiempos: ${pace().toFixed(2)} m/s ${st.spd ? `(aprendido de ${st.spdN})` : "(estándar)"}</p>
-      <div class="seg2" role="group" aria-label="Herramientas" style="flex-wrap:wrap"><button type="button" data-a="walknew">⏱️ Nuevo recorrido</button><button type="button" data-a="calguide">🧭 Calibración guiada</button><button type="button" data-a="trees">🌳 Poner árboles</button><button type="button" data-a="devraw" aria-pressed="${!!st.rawOn}">Lecturas crudas</button><button type="button" data-a="devexp">⬇️ Exportar</button></div>
+      <div class="seg2" role="group" aria-label="Herramientas" style="flex-wrap:wrap"><button type="button" data-a="walknew">⏱️ Nuevo recorrido</button><button type="button" data-a="calguide">🧭 Calibración guiada</button><button type="button" data-a="trees">🌳 Poner árboles</button><button type="button" data-a="vtest">🔊 Probar voz</button><button type="button" data-a="devraw" aria-pressed="${!!st.rawOn}">Lecturas crudas</button><button type="button" data-a="devexp">⬇️ Exportar</button></div>
       <h4>Recorridos (${W.length})</h4>${W.length ? W.slice(0, 40).map((w) => `<div class="it" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(w.from.n)} → ${esc(w.to.n)}<small style="display:block;opacity:.7">${fmtT(w.s)} · ${nf(w.m)} m · ${(w.m / w.s).toFixed(2)} m/s${w.cal ? ` · +${w.cal} puntos` : ""}${w.by ? " · " + esc(w.by) : ""} · ${new Date(w.at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}</small></span><button type="button" data-a="devwdel" data-i="${esc(w.id)}" aria-label="Borrar recorrido" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`).join("") : `<p style="font-size:13px;opacity:.75">Todavía no hay. Haz uno con «Nuevo recorrido».</p>`}
       <h4>Puntos de calibración (${pts.length})</h4>${pts.length ? pts.map((p, i) => ({ p, i, r: res(p) })).sort((a, b) => (b.r || 0) - (a.r || 0)).slice(0, 60).map(({ p, i, r }) => `<div class="it" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${kind(p)} · ±${nf(Math.round(p.acc || 0))} m${r != null ? ` · <b style="color:${r > 8 ? "#ff9b8a" : r > 4 ? "#ffd98a" : "#9ff3d2"}">desvío ${r.toFixed(1)} m</b>` : ""}<small style="display:block;opacity:.7">${p.at ? new Date(p.at).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</small></span><button type="button" data-a="devpdel" data-i="${i}" aria-label="Borrar este punto" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`).join("") : `<p style="font-size:13px;opacity:.75">Sin puntos.</p>`}
       ${pts.some((p) => p.auto) ? `<p><button type="button" class="sec" data-a="devautodel">Borrar puntos automáticos</button></p>` : ""}
@@ -1661,9 +1690,43 @@ function mount(el, data, opts) {
       im.onerror = () => { URL.revokeObjectURL(u); bad(new Error("img")); }; im.src = u;
     });
   }
-  let photoBid = "";
+  let photoBid = "", photoFacade = null;
+  /* colores de una foto de fachada: agrupa los pixeles del centro (sin cielo, pasto ni sombras fuertes) */
+  function facadeColors(src) {
+    return new Promise((ok) => { const im = new Image(); im.onload = () => {
+      try { const w = 96, h = Math.max(24, Math.round((im.height / im.width) * 96)), c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, Math.round(h * 0.2), w, Math.round(h * 0.6)).data, P = [];
+        for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2], L = (r + gg + b) / 3; if (b > r + 18 && b > gg && L > 110) continue; if (gg > r + 14 && gg > b + 6) continue; if (L < 22) continue; P.push([r, gg, b]); }
+        if (P.length < 30) return ok(null);
+        let C = [P[0], P[Math.floor(P.length / 3)], P[Math.floor((2 * P.length) / 3)], P[P.length - 1]].map((x) => x.slice()), A = [];
+        for (let it = 0; it < 10; it++) { const S2 = C.map(() => [0, 0, 0, 0]); A = P.map((x) => { let bi = 0, bd = Infinity; C.forEach((c2, j) => { const dd = (x[0] - c2[0]) ** 2 + (x[1] - c2[1]) ** 2 + (x[2] - c2[2]) ** 2; if (dd < bd) { bd = dd; bi = j; } }); const t = S2[bi]; t[0] += x[0]; t[1] += x[1]; t[2] += x[2]; t[3]++; return bi; }); C = C.map((c2, j) => (S2[j][3] ? [S2[j][0] / S2[j][3], S2[j][1] / S2[j][3], S2[j][2] / S2[j][3]] : c2)); }
+        const n = C.map((_, j) => A.filter((x) => x === j).length), Lm = (c2) => (c2[0] + c2[1] + c2[2]) / 3, idx = C.map((_, j) => j);
+        const wallI = idx.filter((j) => Lm(C[j]) > 70).sort((a2, b2) => n[b2] - n[a2])[0], winI = idx.filter((j) => j !== wallI && n[j] >= P.length * 0.05).sort((a2, b2) => Lm(C[a2]) - Lm(C[b2]))[0];
+        const hx = (c2) => "#" + c2.map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, "0")).join("");
+        ok({ wall: wallI != null ? hx(C[wallI]) : null, win: winI != null && Lm(C[winI]) < Lm(C[wallI != null ? wallI : 0]) - 25 ? hx(C[winI]) : null });
+      } catch (e) { ok(null); } }; im.onerror = () => ok(null); im.src = src; });
+  }
+  const SIDE_N = { s: "el lado de abajo", n: "el lado de arriba", e: "el lado derecho", w: "el lado izquierdo" };
+  function facadeCard(id, opt) {
+    const L = (plan.look && plan.look[id]) || { v: [], cur: -1 }, cur = L.cur;
+    show("facade", head("📸 Fachada de " + fpName(id), "Una foto de afuera crea una versión del edificio", true) + `<div class="mpx-bd">
+      <p>Párate afuera, de frente al edificio, y toma la foto completa de ese lado. ¿De qué lado del edificio estás (como se ve en el mapa con el norte arriba)?</p>
+      <div class="seg2" role="group" aria-label="Lado del edificio" style="flex-wrap:wrap">${[["s", "⬇️ Abajo"], ["n", "⬆️ Arriba"], ["w", "⬅️ Izquierda"], ["e", "➡️ Derecha"]].map(([k, t]) => `<button type="button" data-a="fshot" data-side="${k}" data-id="${id}">📸 ${t}</button>`).join("")}</div>
+      <p style="font-size:13px;opacity:.75">La app saca el color de los muros y de las ventanas y pone la foto en ese lado del edificio (estilo Real). Cada foto queda como una versión: puedes regresar a otra cuando quieras.</p>
+      ${L.v.length ? `<h4>Versiones (${L.v.length})</h4>` + L.v.map((v, i) => ({ v, i })).reverse().map(({ v, i }) => `<div class="it" style="display:flex;align-items:center;gap:8px"><span style="flex:1">Versión ${i + 1}${i === cur ? " · <b>la que se ve</b>" : ""}<small style="display:block;opacity:.75">${new Date(v.at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} · ${SIDE_N[v.side] || ""}${v.by ? " · " + esc(v.by) : ""} ${v.wall ? `<span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${v.wall};vertical-align:-1px"></span>` : ""}${v.win ? ` <span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${v.win};vertical-align:-1px"></span>` : ""}</small></span>${i === cur ? "" : `<button type="button" class="sec" data-a="fuse" data-id="${id}" data-i="${i}">Usar</button>`}<button type="button" data-a="fdel" data-id="${id}" data-i="${i}" aria-label="Borrar versión" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`).join("") + (cur >= 0 ? `<p><button type="button" class="sec" data-a="fuse" data-id="${id}" data-i="-1">Volver al aspecto estándar</button></p>` : "") : ""}</div>`, Object.assign({ push: true, state: { id } }, opt || {}));
+    const b = M.fpMap.get(id); if (b) lookAt(...ctr(b.f.r), 0, Math.max(cam.scale, 2.4)); if (st.mode !== "real") setMode("real"); need();
+  }
   fileIn.addEventListener("change", async () => {
-    const f = fileIn.files && fileIn.files[0], bid = photoBid; fileIn.value = ""; if (!f || !bid || !opts.fotoPut) return;
+    const f = fileIn.files && fileIn.files[0], bid = photoBid, fac = photoFacade; photoFacade = null; fileIn.value = ""; if (!f || !bid || !opts.fotoPut) return;
+    if (fac) { // foto de fachada: nueva versión del edificio
+      toast("Creando la versión del edificio…");
+      try { const d = await shrink(f), colors = (await facadeColors(d)) || {}, fid = await opts.fotoPut(bid, d); thumbs.set(bid + "/" + fid, Promise.resolve(d));
+        (plan.fotos[bid] = plan.fotos[bid] || []).push({ id: fid, at: Date.now() }); if (plan.fotos[bid].length > 60) plan.fotos[bid] = plan.fotos[bid].slice(-60);
+        const L = (plan.look[bid] = plan.look[bid] || { v: [], cur: -1 }), v = { fid, side: fac, at: Date.now() }; if (colors.wall) v.wall = colors.wall; if (colors.win) v.win = colors.win; if (opts.user) v.by = String(opts.user).slice(0, 40);
+        L.v.push(v); if (L.v.length > 10) L.v = L.v.slice(-10); L.cur = L.v.length - 1; savePlan(); need();
+        toast(colors.wall ? "Listo: el edificio ya usa los colores y la foto" : "Listo: la foto quedó en ese lado (no se pudo sacar el color)"); facadeCard(bid, { keep: true });
+      } catch (e) { toast("No se pudo subir la foto. Revisa tu conexión."); }
+      return;
+    }
     const btn = card.querySelector('[data-a="foto"]'); if (btn) { btn.disabled = true; btn.textContent = "Subiendo…"; }
     try {
       const d = await shrink(f), fid = await opts.fotoPut(bid, d);
@@ -1893,6 +1956,7 @@ function mount(el, data, opts) {
   function setFloor(f) { st.floor = f; root.querySelectorAll("[data-fl]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.fl === f ? "true" : "false")); need(); }
 
   /* ---------- controles ---------- */
+  root.addEventListener("pointerdown", voiceUnlock, { passive: true });
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b || !root.contains(b) || b.disabled) return;
     const a = b.dataset.a, m = b.dataset.m;
@@ -1984,7 +2048,12 @@ function mount(el, data, opts) {
     else if (a === "navgo") navStart();
     else if (a === "preview") { if (st.prev) stopPreview(); else preview(); }
     else if (a === "navend") navEnd();
-    else if (a === "voice") { st.voice = !st.voice; if (!st.voice) try { speechSynthesis.cancel(); } catch (x) {} navCard(); }
+    else if (a === "voice") { st.voice = !st.voice; try { localStorage.setItem("cnlp_mapa_voz", st.voice ? "1" : "0"); } catch (x) {} if (!st.voice) try { speechSynthesis.cancel(); } catch (x) {} else speak("Guía por voz encendida."); navCard(); }
+    else if (a === "vtest") voiceTest();
+    else if (a === "facade") { const s2 = JSON.parse(card.dataset.state || "{}"); if (s2.id) facadeCard(s2.id); }
+    else if (a === "fshot") { if (!opts.fotoPut) { toast("Aquí no se pueden subir fotos"); return; } photoBid = b.dataset.id; photoFacade = b.dataset.side; fileIn.click(); }
+    else if (a === "fuse") { const L = plan.look[b.dataset.id]; if (L) { L.cur = +b.dataset.i; savePlan(); need(); facadeCard(b.dataset.id, { keep: true }); } }
+    else if (a === "fdel") { const L = plan.look[b.dataset.id]; if (L) { const i = +b.dataset.i; L.v.splice(i, 1); L.cur = L.cur === i ? L.v.length - 1 : L.cur > i ? L.cur - 1 : L.cur; savePlan(); need(); facadeCard(b.dataset.id, { keep: true }); } }
     else if (a === "ar") arOpen();
     else if (a === "armap") arClose();
     else if (a === "redit") { const r = M.rooms.get(card.dataset.key); if (r) roomEdit(r); }
@@ -2065,7 +2134,7 @@ function mount(el, data, opts) {
   size(); setData(data); fitView(false); updHint();
   if (data.items.length === 0) { const e2 = document.createElement("div"); e2.style.cssText = "position:absolute;left:0;right:0;bottom:90px;text-align:center;color:rgba(214,240,230,.8);font-size:14px;padding:0 24px;pointer-events:none"; e2.textContent = "Todavía no hay artículos para colocar en el mapa."; root.appendChild(e2); }
   stopsChip();
-  Object.assign(st, LAY); try { st.devmode = localStorage.getItem("cnlp_mapa_dev") === "1"; } catch (e) { } devBtn(); learn(); setMode(st.mode);
+  Object.assign(st, LAY); try { st.devmode = localStorage.getItem("cnlp_mapa_dev") === "1"; st.voice = localStorage.getItem("cnlp_mapa_voz") !== "0"; } catch (e) { st.voice = true; } devBtn(); learn(); setMode(st.mode);
   const api = {
     setData,
     setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },
