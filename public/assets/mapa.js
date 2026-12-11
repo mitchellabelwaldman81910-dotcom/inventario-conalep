@@ -51,7 +51,7 @@ const CAMPUS = {
     { id: "e6", n: "Edificio oriente 1", r: R(488, 893, 680, 985), c: "#5a3a34", h: 16 },
     { id: "e7", n: "Edificio oriente 2", r: R(490, 1030, 690, 1098), c: "#5a3a34", h: 16 },
     { id: "e8", n: "Edificio oriente 3", r: R(492, 1135, 715, 1222), c: "#5a3a34", h: 16 },
-    { id: "e9", n: "Domo (cancha techada)", r: R(222, 1065, 390, 1275), c: "#a9c4cf", h: 30 },
+    { id: "e9", n: "Domo (cancha techada)", r: R(222, 1065, 390, 1275), c: "#a9c4cf", h: 30, dome: 1 },
     { id: "e10", n: "Edificio techo rojo sur", r: R(490, 1265, 668, 1365), c: "#a8473a", h: 18 },
     { id: "e11", n: "Edificio blanco", r: R(318, 1298, 440, 1368), c: "#d6d6cc", h: 14 },
     { id: "e12", n: "Módulo pequeño", r: R(343, 1372, 390, 1418), c: "#8c9496", h: 10 },
@@ -216,11 +216,18 @@ function solPos(d) {
 function hull(P) { P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = []; for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); } for (const p of P.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); }
 
 /* ---------- rutas a pie por los andadores ---------- */
-const GRAPH = (() => {
-  const N = CAMPUS.nodos, adj = N.map(() => []);
-  for (const [a, b] of CAMPUS.andadores) { const d = dist([N[a].x, N[a].y], [N[b].x, N[b].y]); adj[a].push([b, d]); adj[b].push([a, d]); }
-  return adj;
-})();
+const BASE_N = CAMPUS.nodos.slice(), BASE_E = CAMPUS.andadores.map((e) => e.slice());
+const ekey = (a, b) => (a < b ? a + "-" + b : b + "-" + a);
+function buildGraph() { const N = CAMPUS.nodos, adj = N.map(() => []); for (const [a, b] of CAMPUS.andadores) { const d = dist([N[a].x, N[a].y], [N[b].x, N[b].y]); adj[a].push([b, d]); adj[b].push([a, d]); } return adj; }
+let GRAPH = buildGraph();
+/* caminos del plano: los originales (menos los que se quitaron) y los que se dibujaron a mano; cada camino nuevo se une al andador más cercano */
+function applyPaths(plan) {
+  const off = new Set((plan && plan.pathOff) || []), N = CAMPUS.nodos, E = CAMPUS.andadores;
+  N.length = 0; for (const n of BASE_N) N.push(n); E.length = 0; for (const [a, b] of BASE_E) if (!off.has(ekey(a, b))) E.push([a, b]);
+  const conn = (i, own) => { let bi = -1, bd = Infinity; for (let j = 0; j < N.length; j++) { if (j === i || own.has(j)) continue; const d = dist([N[i].x, N[i].y], [N[j].x, N[j].y]); if (d < bd) { bd = d; bi = j; } } if (bi >= 0 && bd <= 18 * UPM) E.push([i, bi]); };
+  for (const P of (plan && plan.paths) || []) { const own = new Set(); let pv = -1; for (const q of P.pts) { const i = N.push({ x: q[0], y: q[1], n: "el camino", u: P.id }) - 1; own.add(i); if (pv >= 0) E.push([pv, i]); pv = i; } const ids = [...own]; if (ids.length >= 2) { conn(ids[0], own); conn(ids[ids.length - 1], own); } }
+  GRAPH = buildGraph();
+}
 function dijkstra(src) {
   const N = CAMPUS.nodos.length, d = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false); d[src] = 0;
   for (let k = 0; k < N; k++) { let u = -1; for (let i = 0; i < N; i++) if (!done[i] && (u < 0 || d[i] < d[u])) u = i; if (u < 0 || d[u] === Infinity) break; done[u] = true; for (const [v, w] of GRAPH[u]) if (d[u] + w < d[v]) { d[v] = d[u] + w; prev[v] = u; } }
@@ -232,11 +239,11 @@ function route(from, to, nm) {
   nm = nm || ((s) => s.replace(/\{(e\d+)\}/g, (m, id) => (CAMPUS.edificios.find((f) => f.id === id) || {}).n || id));
   const N = CAMPUS.nodos;
   let s = 0, startPt = [ENTRADA.x, ENTRADA.y], startName = "la entrada principal";
-  if (from) { let best = 0; for (let i = 1; i < N.length; i++) if (dist(from, [N[i].x, N[i].y]) < dist(from, [N[best].x, N[best].y])) best = i; s = best; startPt = from; startName = "donde estás"; }
+  if (from) { let best = 0; for (let i = 1; i < N.length; i++) if (GRAPH[i] && GRAPH[i].length && dist(from, [N[i].x, N[i].y]) < dist(from, [N[best].x, N[best].y])) best = i; s = best; startPt = from; startName = "donde estás"; }
   const { d, prev } = dijkstra(s);
   const endOf = (i) => (to.rect ? nearRect(to.rect, [N[i].x, N[i].y]) : to.pt);
   // el último tramo fuera del andador «cuesta» más, para que la ruta llegue por los pasillos y no atraviese edificios
-  let t = 0, tc = Infinity; for (let i = 0; i < N.length; i++) { const c = d[i] + 4 * dist([N[i].x, N[i].y], endOf(i)); if (c < tc) { tc = c; t = i; } }
+  let t = 0, tc = Infinity; for (let i = 0; i < N.length; i++) { if (d[i] === Infinity) continue; const c = d[i] + 4 * dist([N[i].x, N[i].y], endOf(i)); if (c < tc) { tc = c; t = i; } }
   const ids = []; for (let i = t; i >= 0; i = prev[i]) { ids.unshift(i); if (i === s) break; }
   const pts = [startPt].concat(ids.map((i) => [N[i].x, N[i].y])), end = endOf(t); pts.push(end);
   const clean = [pts[0]], names = [startName]; ids.forEach((i, k) => { if (dist(clean[clean.length - 1], pts[k + 1]) > 2) { clean.push(pts[k + 1]); names.push(nm(N[i].n)); } }); if (dist(clean[clean.length - 1], end) > 1) { clean.push(end); names.push(""); }
@@ -442,7 +449,7 @@ function mount(el, data, opts) {
   const LAY = (() => { try { return JSON.parse(localStorage.getItem("cnlp_mapa_layers") || "{}") || {}; } catch (e) { return {}; } })();
   const st = { mode: (() => { try { return localStorage.getItem("cnlp_mapa_mode") || "real"; } catch (e) { return "real"; } })(), floor: "all", sel: null, selB: null, selP: null, hl: new Set(), hlPer: null, dirty: true, t0: performance.now(), hover: null, cal: null, me: null, watch: null, head: null, follow: false, cardKind: "", route: null, tour: null, addPoi: null, stack: [], dest: null, steps: null, nav: null, prev: null, ar: null, voice: true };
   let M = null, polys = [], raf = 0, dead = false, D0 = data;
-  let plan = normPlan(opts.plan);
+  let plan = normPlan(opts.plan); applyPaths(plan);
   let fit = geoFit(plan.geo.pts);
   const thumbs = new Map();
 
@@ -451,13 +458,15 @@ function mount(el, data, opts) {
     for (const k of ["asg", "room", "names", "fotos", "info", "sec", "bmap"]) if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {};
     if (!p.geo || typeof p.geo !== "object") p.geo = {}; if (!Array.isArray(p.geo.pts)) p.geo.pts = [];
     if (!p.look || typeof p.look !== "object" || Array.isArray(p.look)) p.look = {}; for (const k in p.look) { const L = p.look[k]; if (!L || !Array.isArray(L.v)) delete p.look[k]; else L.v = L.v.slice(-10); }
+    if (!Array.isArray(p.paths)) p.paths = []; p.paths = p.paths.filter((q) => q && Array.isArray(q.pts) && q.pts.length >= 2 && q.pts.every((v) => Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "number")).slice(-120);
+    if (!Array.isArray(p.pathOff)) p.pathOff = []; p.pathOff = p.pathOff.filter((k) => typeof k === "string").slice(-400);
     if (!Array.isArray(p.trees)) p.trees = []; p.trees = p.trees.filter((t) => t && typeof t.x === "number" && typeof t.y === "number" && ["pc", "pg", "ap", "ag"].includes(t.t)).slice(-800);
     if (!Array.isArray(p.walks)) p.walks = []; p.walks = p.walks.filter((w) => w && w.s > 0 && w.m > 0 && w.from && w.to).slice(-150);
     if (!p.itp || typeof p.itp !== "object" || Array.isArray(p.itp)) p.itp = {}; for (const k in p.itp) { const q = p.itp[k]; if (!q || typeof q.x !== "number" || typeof q.y !== "number") delete p.itp[k]; }
     if (!Array.isArray(p.poi)) p.poi = []; p.poi = p.poi.filter((x) => x && typeof x.x === "number" && typeof x.y === "number");
     return p;
   }
-  function savePlan() { fit = geoFit(plan.geo.pts); learn(); if (opts.onPlan) { try { opts.onPlan(JSON.parse(JSON.stringify(plan))); } catch (e) {} } }
+  function savePlan() { applyPaths(plan); fit = geoFit(plan.geo.pts); learn(); if (opts.onPlan) { try { opts.onPlan(JSON.parse(JSON.stringify(plan))); } catch (e) {} } }
   const fpById = new Map(CAMPUS.edificios.map((f) => [f.id, f]));
   const offFp = (o) => (plan.bmap && Object.prototype.hasOwnProperty.call(plan.bmap, o) ? plan.bmap[o] : OFICIAL[o].fp);
   const offAt = (fid) => { for (const o in OFICIAL) if (offFp(o) === fid) return o; return null; };
@@ -651,6 +660,35 @@ function mount(el, data, opts) {
     if (tag) polys.push({ tag, pts: top, side: out });
     return top;
   }
+  /* domo: techo curvo de lámina plateada sobre arcos rojos de acero, lados abiertos y la cancha abajo */
+  function drawDome(b, K, tag, hl) {
+    const { x0, y0, x1, y1 } = b, zb = b.z0 || 0, alongX = x1 - x0 >= y1 - y0, span = alongX ? y1 - y0 : x1 - x0, len = alongX ? x1 - x0 : y1 - y0;
+    const H = Math.min(span * 0.42, 13 * UPM), zf = (t) => zb + H * Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.55); // perfil del arco (patas curvas que suben del piso)
+    const P = (t, u, z) => (alongX ? proj(x0 + u * len, y0 + t * span, z, K) : proj(x0 + t * span, y0 + u * len, z, K)), W3 = (t, u, z) => (alongX ? [x0 + u * len, y0 + t * span, z] : [x0 + t * span, y0 + u * len, z]);
+    // cancha
+    const ins = 0.08, court = [P(ins, 0.06, zb), P(1 - ins, 0.06, zb), P(1 - ins, 0.94, zb), P(ins, 0.94, zb)]; poly([P(0, 0, zb), P(1, 0, zb), P(1, 1, zb), P(0, 1, zb)], "#5c6a6e"); poly(court, "#2f6474", "rgba(255,255,255,.85)", 1.5);
+    ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1.2; ctx.beginPath(); { const a = P(ins, 0.5, zb), c = P(1 - ins, 0.5, zb); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); } ctx.stroke();
+    ctx.beginPath(); for (let i = 0; i <= 24; i++) { const an = (i / 24) * TAU, q = P(0.5 + Math.cos(an) * 0.13, 0.5 + (Math.sin(an) * 0.13 * span) / len, zb); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.stroke();
+    // arcos: uno cada ~6 m
+    const nF = Math.max(2, Math.round(len / (6 * UPM))), frames = []; for (let i = 0; i <= nF; i++) frames.push(0.03 + (0.94 * i) / nF);
+    const dep = (u) => P(0.5, u, zb + H)[2], nearU = dep(0.03) < dep(0.97) ? 0.03 : 0.97, farU = nearU === 0.03 ? 0.97 : 0.03, red = hl ? "#ff6b55" : "#b33a2c", lw = Math.max(1.5, 0.45 * UPM * cam.scale);
+    const arc = (u, a, z) => { ctx.strokeStyle = red; ctx.lineWidth = lw; ctx.lineJoin = "round"; ctx.beginPath(); for (let i = 0; i <= 28; i++) { const t = a + ((z - a) * i) / 28, q = P(t, u, zf(t)); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.stroke(); };
+    for (const u of frames) { arc(u, 0, 0.09); arc(u, 0.91, 1); } // patas de todos los arcos
+    const truss = (u) => { arc(u, 0, 1); ctx.strokeStyle = red; ctx.lineWidth = Math.max(1, lw * 0.45); ctx.beginPath(); for (let i = 0; i <= 18; i++) { const t = 0.08 + (0.84 * i) / 18, q = P(t, u, zf(t) - (i % 2 ? 0.9 * UPM : 0)); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.stroke(); };
+    truss(farU);
+    // techo en tiras (las del fondo primero); por debajo se ve más oscuro
+    const L = [-0.4, -0.5, 0.77], strips = [], NS = 22;
+    for (let i = 0; i < NS; i++) { const ta = 0.08 + (0.84 * i) / NS, tb = 0.08 + (0.84 * (i + 1)) / NS, q = [P(ta, 0.01, zf(ta)), P(tb, 0.01, zf(tb)), P(tb, 0.99, zf(tb)), P(ta, 0.99, zf(ta))];
+      const A = W3(ta, 0, zf(ta)), B = W3(tb, 0, zf(tb)), C = W3(ta, 1, zf(ta)), e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]]; let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const m = Math.hypot(...n) || 1; n = n.map((v) => v / m); if (n[2] < 0) n = n.map((v) => -v);
+      const area = (q[1][0] - q[0][0]) * (q[3][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[3][0] - q[0][0]);
+      strips.push({ q, d: (q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4, lit: 0.6 + 0.4 * Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]), area }); }
+    const sgn = Math.sign(strips.reduce((a2, x) => a2 + x.area, 0)) || 1; strips.sort((p1, p2) => p2.d - p1.d);
+    for (const x of strips) { const under = Math.sign(x.area) !== sgn, c0 = hl ? [236, 244, 250] : [206, 213, 218], k = under ? 0.42 : x.lit; poly(x.q, rgb(c0, k), under ? "rgba(0,0,0,.25)" : "rgba(120,128,134,.55)", 0.8); }
+    truss(nearU);
+    const top = [P(0, 0, zb + H * 0.7), P(1, 0, zb + H * 0.7), P(1, 1, zb + H * 0.7), P(0, 1, zb + H * 0.7)];
+    if (tag) polys.push({ tag, pts: [P(0, 0, zb), P(1, 0, zb), P(1, 1, zb), P(0, 1, zb)].concat([]), side: [top] });
+    return top;
+  }
   function bboxW(p) { let a = 1e9, b = -1e9; for (const q of p) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); } return b - a; }
   function fitText(t, maxw) { if (ctx.measureText(t).width <= maxw) return t; while (t.length > 3 && ctx.measureText(t + "…").width > maxw) t = t.slice(0, -1); return t + "…"; }
   function halo(t, x, y, fill) { ctx.lineJoin = "round"; ctx.miterLimit = 2; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(3,14,12,.85)"; ctx.strokeText(t, x, y); ctx.fillStyle = fill; ctx.fillText(t, x, y); }
@@ -675,7 +713,7 @@ function mount(el, data, opts) {
       const bx = r.isSec ? exBox(r, ex) : r.box;
       if (r.isSec && ex > 0.02) { const g = rectPts(bx, PLATE, K); poly(g, "rgba(0,0,0,.22)"); }
       const real = st.mode === "real" && r.fp && !st.filt, roofC = real ? realRoof(r) : null;
-      const top = box(bx, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : ex > 0.5 ? "rgba(255,255,255,.55)" : null, real ? rgb(on || hl ? mix(roofC, [255, 255, 255], 0.25) : roofC, 1) : null, !!r.fp);
+      const top = real && r.fp.f.dome && st.detail !== false ? drawDome(bx, K, { kind: r.isSec ? "sec" : "room", r }, on || hl) : box(bx, on || hl ? mix(col, [255, 255, 255], 0.22) : col, K, { kind: r.isSec ? "sec" : "room", r }, on ? "#ffffff" : hl ? "#fff3a0" : ex > 0.5 ? "rgba(255,255,255,.55)" : null, real ? rgb(on || hl ? mix(roofC, [255, 255, 255], 0.25) : roofC, 1) : null, !!r.fp);
       const w = bboxW(top), cx = (top[0][0] + top[2][0]) / 2, cy = (top[0][1] + top[2][1]) / 2;
       if (dimP) { ctx.globalAlpha = 1; continue; }
       if (w > (r.isSec ? (ex > 0.5 ? 22 : 30) : 42)) labels.push([cx, cy, r.isSec ? r.name : corto(r.name), w, 1]);
@@ -871,6 +909,10 @@ function mount(el, data, opts) {
         ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(a[0], a[1] - 7); ctx.lineTo(a[0] + 6, a[1] + 4); ctx.lineTo(a[0] - 6, a[1] + 4); ctx.closePath(); ctx.fill(); }
     }
     if (st.rawOn && st.raw && st.raw.length) for (const [x, y] of st.raw) { const g = proj(x, y, 0, K); ctx.fillStyle = "rgba(255,90,90,.75)"; ctx.beginPath(); ctx.arc(g[0], g[1], 2.6, 0, TAU); ctx.fill(); }
+    if (st.pathEd && st.cardKind === "paths") {
+      if (st.pathEd.mode === "del") { const N = CAMPUS.nodos; ctx.strokeStyle = "rgba(255,122,102,.75)"; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.beginPath(); for (const [a, b2] of CAMPUS.andadores) { const p1 = proj(N[a].x, N[a].y, 0, K), q1 = proj(N[b2].x, N[b2].y, 0, K); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(q1[0], q1[1]); } ctx.stroke(); ctx.setLineDash([]); }
+      const d = st.pathEd.pts; if (d.length) { ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 4; ctx.setLineDash([8, 6]); ctx.beginPath(); d.forEach((q, i) => { const g = proj(q[0], q[1], 0, K); i ? ctx.lineTo(g[0], g[1]) : ctx.moveTo(g[0], g[1]); }); ctx.stroke(); ctx.setLineDash([]); for (const q of d) { const g = proj(q[0], q[1], 0, K); ctx.fillStyle = "#ffe066"; ctx.strokeStyle = "#3a2c00"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(g[0], g[1], 5, 0, TAU); ctx.fill(); ctx.stroke(); } }
+    }
     if (st.guia && st.cal && st.cal.guia) { const g = proj(st.guia.g.p[0], st.guia.g.p[1], 0, K); drawPin(g[0], g[1], "📌", true, st.guia.g.n); }
     if (st.lpPt && st.cardKind === "lp") { const g = proj(st.lpPt[0], st.lpPt[1], 0, K); drawPin(g[0], g[1], "📌", true, ""); }
     /* lugar exacto de los artículos: el elegido y los del salón abierto */
@@ -948,6 +990,7 @@ function mount(el, data, opts) {
     if (o.kind === "layers") return openLayers(keep);
     if (o.kind === "dev") return devCard(keep);
     if (o.kind === "trees") return treeCard(keep);
+    if (o.kind === "paths") return pathCard(keep);
     if (o.kind === "facade" && o.id) return facadeCard(o.id, keep);
     if (o.kind === "walk") return walkSetup();
     if (o.kind === "lp" && o.pt) return lpCard(o.pt, keep);
@@ -1097,7 +1140,7 @@ function mount(el, data, opts) {
     if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
     savePlan(); rebuild(); updHint(); toast("Lugar guardado"); st.stack.pop(); const r = M.rooms.get(k); if (r) openRoom(r, true, { keep: true });
   }
-  function closeCard() { if (st.walk) { walkCard(); return; } st.treeMode = null; st.guia = null; if (st.cal && st.cal.guia) st.cal = null; st.lpPt = null; st.selI = null; st.pinI = null; st.pinPt = null; st.sel = null; st.selB = null; st.selP = null; st.cardKind = ""; st.stack = []; card.hidden = true; $q(".mpx-dock").style.visibility = ""; if (st.addPoi) st.addPoi = null; need(); }
+  function closeCard() { if (st.walk) { walkCard(); return; } st.treeMode = null; st.pathEd = null; st.guia = null; if (st.cal && st.cal.guia) st.cal = null; st.lpPt = null; st.selI = null; st.pinI = null; st.pinPt = null; st.sel = null; st.selB = null; st.selP = null; st.cardKind = ""; st.stack = []; card.hidden = true; $q(".mpx-dock").style.visibility = ""; if (st.addPoi) st.addPoi = null; need(); }
 
   function openFp(id, editing, opt) {
     const b = M.fpMap.get(id); if (!b) return; st.selB = id; st.sel = null; st.selP = null; need();
@@ -1231,6 +1274,7 @@ function mount(el, data, opts) {
   }
   /* ---------- voz ---------- */
   function speak(t) {
+    if (t && t.trim()) st.lastSay = t; // también se muestra escrito, por si el celular no suena
     if (!st.voice || !t) return;
     try {
       if (opts.say) { opts.say(t); return; }
@@ -1551,6 +1595,7 @@ function mount(el, data, opts) {
     show("walk2", head(`⏱️ ${fmtT(g.el)}`, `${esc(placeName(W.from))} → ${esc(placeName(W.to))}`) + `<div class="mpx-bd">
       <div style="height:8px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:${Math.round(clamp(g.done / W.r.m, 0, 1) * 100)}%;background:#31c48d"></div></div>
       <p>Llevas unos <b>${nf(Math.round(g.done))} m</b> de ${nf(Math.round(W.r.m))} m ${g.gps ? "(por GPS)" : "(estimado por tiempo)"} · se calcula ${fmtT(est)}${prev.length ? ` · tu mejor tiempo aquí: ${fmtT(Math.min(...prev))}` : ""}</p>
+      ${st.lastSay ? `<p style="font-size:14px;background:rgba(255,255,255,.07);border-radius:10px;padding:8px 10px">🔊 ${esc(st.lastSay)}</p>` : ""}
       <p style="font-size:13px;opacity:.75">${W.fx.length} lecturas de GPS guardadas</p></div>
       <div class="mpx-act"><button type="button" class="blue" data-a="walkok" style="font-size:17px;padding:14px 22px">✅ Llegué</button><button type="button" class="sec" data-a="walkx">Cancelar</button></div>`, { keep: st.cardKind === "walk2" || st.cardKind === "walk" });
   }
@@ -1589,7 +1634,7 @@ function mount(el, data, opts) {
     const me = st.me && !st.me.manual ? st.me : null;
     show("dev", head("🛠️ Modo desarrollador", "Datos que el mapa usa y aprende", true) + `<div class="mpx-bd">
       <h4>En vivo</h4><p style="font-size:13px;line-height:1.6">GPS: ${st.watch != null ? (me ? `±${nf(Math.round(me.raw || 0))} m crudo → ±${nf(Math.max(1, Math.round(me.acc)))} m filtrado · ${me.n || 0} lecturas` : "esperando señal…") : "apagado"}<br>Plano: ${f ? (f.err != null ? `±${f.err < 1 ? "<1" : f.err.toFixed(1)} m · ${f.used} de ${f.n} puntos${f.bad ? ` (${f.bad} descartados)` : ""} · escala ${(f.scale * 100).toFixed(1)}%` : `${f.n} punto${f.n === 1 ? "" : "s"} (faltan para medir el error)`) : "sin calibrar"}<br>Paso para tiempos: ${pace().toFixed(2)} m/s ${st.spd ? `(aprendido de ${st.spdN})` : "(estándar)"}</p>
-      <div class="seg2" role="group" aria-label="Herramientas" style="flex-wrap:wrap"><button type="button" data-a="walknew">⏱️ Nuevo recorrido</button><button type="button" data-a="calguide">🧭 Calibración guiada</button><button type="button" data-a="trees">🌳 Poner árboles</button><button type="button" data-a="vtest">🔊 Probar voz</button><button type="button" data-a="devraw" aria-pressed="${!!st.rawOn}">Lecturas crudas</button><button type="button" data-a="devexp">⬇️ Exportar</button></div>
+      <div class="seg2" role="group" aria-label="Herramientas" style="flex-wrap:wrap"><button type="button" data-a="walknew">⏱️ Nuevo recorrido</button><button type="button" data-a="calguide">🧭 Calibración guiada</button><button type="button" data-a="trees">🌳 Poner árboles</button><button type="button" data-a="paths">🛤️ Caminos</button><button type="button" data-a="vtest">🔊 Probar voz</button><button type="button" data-a="devraw" aria-pressed="${!!st.rawOn}">Lecturas crudas</button><button type="button" data-a="devexp">⬇️ Exportar</button></div>
       <h4>Recorridos (${W.length})</h4>${W.length ? W.slice(0, 40).map((w) => `<div class="it" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(w.from.n)} → ${esc(w.to.n)}<small style="display:block;opacity:.7">${fmtT(w.s)} · ${nf(w.m)} m · ${(w.m / w.s).toFixed(2)} m/s${w.cal ? ` · +${w.cal} puntos` : ""}${w.by ? " · " + esc(w.by) : ""} · ${new Date(w.at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}</small></span><button type="button" data-a="devwdel" data-i="${esc(w.id)}" aria-label="Borrar recorrido" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`).join("") : `<p style="font-size:13px;opacity:.75">Todavía no hay. Haz uno con «Nuevo recorrido».</p>`}
       <h4>Puntos de calibración (${pts.length})</h4>${pts.length ? pts.map((p, i) => ({ p, i, r: res(p) })).sort((a, b) => (b.r || 0) - (a.r || 0)).slice(0, 60).map(({ p, i, r }) => `<div class="it" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${kind(p)} · ±${nf(Math.round(p.acc || 0))} m${r != null ? ` · <b style="color:${r > 8 ? "#ff9b8a" : r > 4 ? "#ffd98a" : "#9ff3d2"}">desvío ${r.toFixed(1)} m</b>` : ""}<small style="display:block;opacity:.7">${p.at ? new Date(p.at).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</small></span><button type="button" data-a="devpdel" data-i="${i}" aria-label="Borrar este punto" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`).join("") : `<p style="font-size:13px;opacity:.75">Sin puntos.</p>`}
       ${pts.some((p) => p.auto) ? `<p><button type="button" class="sec" data-a="devautodel">Borrar puntos automáticos</button></p>` : ""}
@@ -1611,6 +1656,34 @@ function mount(el, data, opts) {
     if (M2.del) { let bi = -1, bd = 5 * UPM; plan.trees.forEach((t, i) => { const d = dist(p, [t.x, t.y]); if (d < bd) { bd = d; bi = i; } }); if (bi < 0) { toast("Toca justo encima de un árbol puesto a mano"); return; } plan.trees.splice(bi, 1); }
     else plan.trees.push({ id: Math.random().toString(36).slice(2, 8), x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10, t: M2.t });
     savePlan(); treeCard({ keep: true });
+  }
+  /* ---------- caminos: dibujar nuevos y quitar los que no existen ---------- */
+  function pathCard(opt) {
+    const E = (st.pathEd = st.pathEd || { mode: "draw", pts: [] }), d = E.pts, len = d.reduce((a, q, i) => a + (i ? dist(d[i - 1], q) : 0), 0) / UPM;
+    const sub = E.mode === "draw" ? (d.length ? `${d.length} punto${d.length === 1 ? "" : "s"} · ${nf(Math.round(len))} m · sigue tocando el mapa` : "Toca el mapa punto por punto por donde va el camino") : "Toca un camino para quitarlo";
+    show("paths", head("🛤️ Caminos", sub, true) + `<div class="mpx-bd">
+      <div class="seg2" role="group" aria-label="Qué hacer"><button type="button" data-a="pmode" data-pm="draw" aria-pressed="${E.mode === "draw"}">✏️ Dibujar camino</button><button type="button" data-a="pmode" data-pm="del" aria-pressed="${E.mode === "del"}">🗑️ Borrar camino</button></div>
+      <p style="font-size:13px;opacity:.8">${E.mode === "draw" ? "Empieza y termina cerca de un andador que ya exista para que quede unido (el mapa lo une solo). Las rutas y la guía por voz ya usan los caminos nuevos." : "Toca encima de cualquier camino: si lo dibujaste tú se borra; si venía en el mapa se oculta (lo puedes restaurar). Las rutas dejan de pasar por ahí."}</p>
+      <p style="font-size:13px">${plan.paths.length} camino${plan.paths.length === 1 ? "" : "s"} dibujado${plan.paths.length === 1 ? "" : "s"} · ${plan.pathOff.length} tramo${plan.pathOff.length === 1 ? "" : "s"} original${plan.pathOff.length === 1 ? "" : "es"} quitado${plan.pathOff.length === 1 ? "" : "s"}</p></div>
+      <div class="mpx-act">${E.mode === "draw" && d.length ? `<button type="button" class="blue" data-a="psave"${d.length < 2 ? " disabled" : ""}>✅ Guardar camino</button><button type="button" class="sec" data-a="pundo">↩️ Quitar último punto</button><button type="button" class="sec" data-a="pclear">Empezar de nuevo</button>` : ""}${st.pathUndo ? `<button type="button" class="sec" data-a="prestore1">↩️ Deshacer</button>` : ""}${plan.pathOff.length ? `<button type="button" class="sec" data-a="prestore">Restaurar caminos originales</button>` : ""}<button type="button" data-a="pdone">Listo</button></div>`, Object.assign({ push: true }, opt || {}));
+    need();
+  }
+  function nearNode(p, lim) { const N = CAMPUS.nodos; let bi = -1, bd = lim; for (let i = 0; i < N.length; i++) { if (!GRAPH[i] || !GRAPH[i].length) continue; const d = dist(p, [N[i].x, N[i].y]); if (d < bd) { bd = d; bi = i; } } return bi; }
+  function pathTap(x, y) {
+    const E = st.pathEd, p = unproj(x, y), tol = Math.max(4 * UPM, 16 / cam.scale);
+    if (E.mode === "draw") { const ni = nearNode(p, tol); const q = ni >= 0 ? [CAMPUS.nodos[ni].x, CAMPUS.nodos[ni].y] : p; E.pts.push([Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]); if (ni >= 0) toast("Unido al andador"); pathCard({ keep: true }); return; }
+    const N = CAMPUS.nodos; let best = null;
+    for (const [a, b] of CAMPUS.andadores) { const A = [N[a].x, N[a].y], B = [N[b].x, N[b].y], vx = B[0] - A[0], vy = B[1] - A[1], L = vx * vx + vy * vy || 1, t = clamp(((p[0] - A[0]) * vx + (p[1] - A[1]) * vy) / L, 0, 1), d = dist(p, [A[0] + vx * t, A[1] + vy * t]); if (d < tol && (!best || d < best.d)) best = { a, b, d }; }
+    if (!best) { toast("Toca justo encima de un camino"); return; }
+    const ua = N[best.a].u, ub = N[best.b].u, uid = ua || ub;
+    if (uid) { const i = plan.paths.findIndex((q) => q.id === uid); if (i >= 0) { st.pathUndo = { t: "path", v: plan.paths[i] }; plan.paths.splice(i, 1); toast("Camino borrado"); } }
+    else { const k = ekey(best.a, best.b); if (!plan.pathOff.includes(k)) { plan.pathOff.push(k); st.pathUndo = { t: "off", v: k }; toast("Tramo quitado"); } }
+    savePlan(); st.route = null; pathCard({ keep: true });
+  }
+  function pathSave() {
+    const E = st.pathEd; if (!E || E.pts.length < 2) return;
+    const P = { id: Math.random().toString(36).slice(2, 8), pts: E.pts.slice(), at: Date.now() }; if (opts.user) P.by = String(opts.user).slice(0, 40);
+    plan.paths.push(P); st.pathUndo = { t: "new", v: P.id }; E.pts = []; savePlan(); toast("Camino guardado: las rutas ya lo usan"); pathCard({ keep: true });
   }
   function devExport() {
     const txt = JSON.stringify({ exportado: new Date().toISOString(), plano: { puntos: plan.geo.pts, recorridos: plan.walks }, ajuste: fit ? { n: fit.n, usados: fit.used, descartados: fit.bad, errorM: fit.err, escala: fit.scale } : null, pasoMs: pace() }, null, 1);
@@ -1921,6 +1994,7 @@ function mount(el, data, opts) {
   function onTap(x, y) {
     if (st.mini && x >= st.mini.x && x <= st.mini.x + st.mini.w && y >= st.mini.y && y <= st.mini.y + st.mini.h) { const m = st.mini, wx = m.b.x0 + ((x - m.x) / m.w) * (m.b.x1 - m.b.x0), wy = m.b.y0 + ((y - m.y) / m.h) * (m.b.y1 - m.b.y0); st.follow = false; lookAt(wx, wy, 0, cam.scale); return; }
     if (st.treeMode && st.cardKind === "trees") { treeTap(x, y); return; }
+    if (st.pathEd && st.cardKind === "paths") { pathTap(x, y); return; }
     if (st.cal && st.cal.guia) { toast("Párate en el lugar del 📌 y toca «Ya estoy aquí»"); return; }
     if (st.cal) { st.cal.pt = unproj(x, y); gpsCard(); return; }
     if (st.measure) { st.measure.push(unproj(x, y)); measureCard(); return; }
@@ -2007,6 +2081,14 @@ function mount(el, data, opts) {
     else if (a === "layers") openLayers();
     else if (a === "dev") devCard();
     else if (a === "trees") treeCard();
+    else if (a === "paths") { st.pathUndo = null; pathCard(); }
+    else if (a === "pmode") { st.pathEd.mode = b.dataset.pm; st.pathEd.pts = []; pathCard({ keep: true }); }
+    else if (a === "pundo") { st.pathEd.pts.pop(); pathCard({ keep: true }); }
+    else if (a === "pclear") { st.pathEd.pts = []; pathCard({ keep: true }); }
+    else if (a === "psave") pathSave();
+    else if (a === "prestore") { plan.pathOff = []; st.pathUndo = null; savePlan(); toast("Caminos originales restaurados"); pathCard({ keep: true }); }
+    else if (a === "prestore1") { const U2 = st.pathUndo; st.pathUndo = null; if (U2) { if (U2.t === "path") plan.paths.push(U2.v); else if (U2.t === "off") plan.pathOff = plan.pathOff.filter((k) => k !== U2.v); else if (U2.t === "new") plan.paths = plan.paths.filter((q) => q.id !== U2.v); savePlan(); } pathCard({ keep: true }); }
+    else if (a === "pdone") { st.pathEd = null; closeCard(); }
     else if (a === "tt") { st.treeMode.t = b.dataset.t; st.treeMode.del = false; treeCard({ keep: true }); }
     else if (a === "tdel") { st.treeMode.del = !st.treeMode.del; treeCard({ keep: true }); }
     else if (a === "tbase") { plan.treesBase = plan.treesBase === false; savePlan(); treeCard({ keep: true }); }
@@ -2137,11 +2219,12 @@ function mount(el, data, opts) {
   Object.assign(st, LAY); try { st.devmode = localStorage.getItem("cnlp_mapa_dev") === "1"; st.voice = localStorage.getItem("cnlp_mapa_voz") !== "0"; } catch (e) { st.voice = true; } devBtn(); learn(); setMode(st.mode);
   const api = {
     setData,
-    setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },
+    setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); applyPaths(plan); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },
     navigate(kind, key) { if (kind === "item") { if (!M.byTok.get(key)) return false; itemCard(key); goTo("item", key); return st.cardKind === "go"; } if (kind === "itempin") { if (!M.byTok.get(key)) return false; itemCard(key); pinStart(key); return true; } if (kind === "sec") { const P = M.secs.get(key); if (!P) return false; openSec(P, false); goTo("sec", key); return true; } if (kind === "room") { const r = M.rooms.get(key); if (!r) return false; st.hl = new Set([key]); openRoom(r, false); if (!r.fp) return false; } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (!p) return false; openPoi(p); } else return false; goTo(kind, key); return true; },
     here(kind, key) { return setHere(kind, key); },
     filter(q) { setFilt(q); },
     focus(kind, key) { if (kind === "filt") { setFilt(key); return; } if (kind === "search") { inp.value = key; search(key); return; } if (kind === "stops") { openStops(); return; } if (kind === "missing") { openMissing(); return; } if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "itempin") { if (M.byTok.get(key)) { itemCard(key); pinStart(key); } } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
+    screenOf(x, y) { const g = proj(x, y, 0, cs()); return [g[0], g[1]]; },
     stats() { return { me: st.me ? { x: Math.round(st.me.x), y: Math.round(st.me.y), acc: Math.round(st.me.acc * 10) / 10 } : null, fit: fit ? { n: fit.n, used: fit.used, err: fit.err } : null, secs: [...M.secs.values()].map((P) => ({ sid: P.sid, fp: P.fp.id, areas: P.areas.map((a) => a.key), n: P.n })), rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
     destroy() { dead = true; walkStop(); arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };
