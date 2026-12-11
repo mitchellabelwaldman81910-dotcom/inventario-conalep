@@ -425,7 +425,7 @@ function mount(el, data, opts) {
         <button type="button" class="mpx-chip" data-a="here" hidden></button></div>
       <div class="mpx-hint" hidden><span></span><button type="button" data-a="hint" aria-label="Cerrar aviso">✕</button></div></div>
     <div class="mpx-tip" hidden></div>
-    <div class="mpx-z"><button type="button" class="mpx-compass" data-a="north" aria-label="Poner el norte arriba">${IC.compass}</button><button type="button" data-a="zi" aria-label="Acercar">+</button><button type="button" data-a="zo" aria-label="Alejar">−</button><button type="button" class="dim" data-a="dim" aria-label="Cambiar entre vista 3D y plano">2D</button><button type="button" class="gps" data-a="gps" aria-label="Mi ubicación" aria-pressed="false">${IC.gps}</button><button type="button" data-a="fit" aria-label="Ver todo el plantel">${IC.fit}</button><button type="button" data-a="layers" aria-label="Capas del mapa"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z"/><path d="m2 13.5 10 5.5 10-5.5"/></svg></button></div>
+    <div class="mpx-z"><button type="button" class="mpx-compass" data-a="north" aria-label="Poner el norte arriba">${IC.compass}</button><button type="button" data-a="zi" aria-label="Acercar">+</button><button type="button" data-a="zo" aria-label="Alejar">−</button><button type="button" class="dim" data-a="dim" aria-label="Cambiar entre vista 3D y plano">2D</button><button type="button" class="gps" data-a="gps" aria-label="Mi ubicación" aria-pressed="false">${IC.gps}</button><button type="button" data-a="fit" aria-label="Ver todo el plantel">${IC.fit}</button><button type="button" data-a="dev" aria-label="Modo desarrollador" hidden>🛠️</button><button type="button" data-a="layers" aria-label="Capas del mapa"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z"/><path d="m2 13.5 10 5.5 10-5.5"/></svg></button></div>
     <div class="mpx-dock"><button type="button" data-a="dir">${IC.list}Lugares</button><button type="button" class="sec" data-a="ins">✨ Análisis</button><div class="mpx-leg"></div></div>
     <div class="mpx-card" hidden></div>
     <div class="mpx-toast" role="status" hidden></div>
@@ -450,11 +450,13 @@ function mount(el, data, opts) {
     p = p && typeof p === "object" ? JSON.parse(JSON.stringify(p)) : {};
     for (const k of ["asg", "room", "names", "fotos", "info", "sec", "bmap"]) if (!p[k] || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {};
     if (!p.geo || typeof p.geo !== "object") p.geo = {}; if (!Array.isArray(p.geo.pts)) p.geo.pts = [];
+    if (!Array.isArray(p.trees)) p.trees = []; p.trees = p.trees.filter((t) => t && typeof t.x === "number" && typeof t.y === "number" && ["pc", "pg", "ap", "ag"].includes(t.t)).slice(-800);
+    if (!Array.isArray(p.walks)) p.walks = []; p.walks = p.walks.filter((w) => w && w.s > 0 && w.m > 0 && w.from && w.to).slice(-150);
     if (!p.itp || typeof p.itp !== "object" || Array.isArray(p.itp)) p.itp = {}; for (const k in p.itp) { const q = p.itp[k]; if (!q || typeof q.x !== "number" || typeof q.y !== "number") delete p.itp[k]; }
     if (!Array.isArray(p.poi)) p.poi = []; p.poi = p.poi.filter((x) => x && typeof x.x === "number" && typeof x.y === "number");
     return p;
   }
-  function savePlan() { fit = geoFit(plan.geo.pts); if (opts.onPlan) { try { opts.onPlan(JSON.parse(JSON.stringify(plan))); } catch (e) {} } }
+  function savePlan() { fit = geoFit(plan.geo.pts); learn(); if (opts.onPlan) { try { opts.onPlan(JSON.parse(JSON.stringify(plan))); } catch (e) {} } }
   const fpById = new Map(CAMPUS.edificios.map((f) => [f.id, f]));
   const offFp = (o) => (plan.bmap && Object.prototype.hasOwnProperty.call(plan.bmap, o) ? plan.bmap[o] : OFICIAL[o].fp);
   const offAt = (fid) => { for (const o in OFICIAL) if (offFp(o) === fid) return o; return null; };
@@ -693,15 +695,17 @@ function mount(el, data, opts) {
     else for (let y = r.y0 + step; y < r.y1 - 2; y += step) for (const [xa, xb] of [[r.x0 + 2, r.x0 + 2 + deep], [r.x1 - 2 - deep, r.x1 - 2]]) { const a = proj(xa, y, 0, K), b = proj(xb, y, 0, K); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
     ctx.stroke();
   }
-  function drawTree(b, K) {
-    const v = hue(b[0] + "," + b[1]) % 5, g = proj(b[0], b[1], 0, K), r = b[2] * 0.5 * cam.scale, fade = st.route || st.tour ? 0.55 : 1;
+  /* tipos de árbol que se pueden poner a mano: tamaño (diámetro de copa), altura y si es palmera */
+  const TREE_T = { pc: { n: "Palmera chica", d: 9, h: 13, palm: 1 }, pg: { n: "Palmera grande", d: 16, h: 32, palm: 1 }, ap: { n: "Árbol chico", d: 10, h: 9 }, ag: { n: "Árbol grande", d: 22, h: 18 } };
+  function drawTree(b, K, tt) {
+    const T = tt && TREE_T[tt], v = T ? (T.palm ? 0 : 1 + (hue(b[0] + "," + b[1]) % 4)) : hue(b[0] + "," + b[1]) % 5, g = proj(b[0], b[1], 0, K), r = (T ? T.d : b[2]) * 0.5 * cam.scale, fade = st.route || st.tour ? 0.55 : 1, TH = T ? T.h : null;
     ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(g[0], g[1], r, r * K.sp, 0, 0, TAU); ctx.fill();
-    if (v === 0 && st.detail !== false) { // palmera
-      const top = proj(b[0], b[1], 24, K); ctx.globalAlpha = fade; ctx.strokeStyle = "#7a6347"; ctx.lineWidth = Math.max(1.2, cam.scale * 1.4); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.quadraticCurveTo(g[0] + r * 0.25, (g[1] + top[1]) / 2, top[0], top[1]); ctx.stroke();
+    if (v === 0 && (st.detail !== false || T)) { // palmera
+      const top = proj(b[0], b[1], TH ? TH * 0.85 : 24, K); ctx.globalAlpha = fade; ctx.strokeStyle = "#7a6347"; ctx.lineWidth = Math.max(1.2, cam.scale * 1.4); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.quadraticCurveTo(g[0] + r * 0.25, (g[1] + top[1]) / 2, top[0], top[1]); ctx.stroke();
       ctx.lineCap = "round"; for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + v, L = r * 1.25, ex = top[0] + Math.cos(a) * L, ey = top[1] + Math.sin(a) * L * K.sp * 0.9 + L * 0.25; ctx.strokeStyle = i % 2 ? "#3f7d3a" : "#2e6430"; ctx.lineWidth = Math.max(1.5, cam.scale * 2.2); ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.quadraticCurveTo(top[0] + Math.cos(a) * L * 0.6, top[1] + Math.sin(a) * L * 0.4 * K.sp - L * 0.25, ex, ey); ctx.stroke(); }
       ctx.lineCap = "butt"; ctx.globalAlpha = 1; return;
     }
-    const top = proj(b[0], b[1], 14, K); ctx.strokeStyle = "#4a3a28"; ctx.lineWidth = Math.max(1, cam.scale * 1.2); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+    const top = proj(b[0], b[1], TH || 14, K); ctx.strokeStyle = "#4a3a28"; ctx.lineWidth = Math.max(1, cam.scale * 1.2); ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
     const pal = [["#5aa64f", "#1f5a2c"], ["#6aac57", "#2b6431"], ["#4f9a4a", "#1d4f27"], ["#73b05c", "#335f2b"], ["#5e9d4c", "#24552a"]][v];
     ctx.globalAlpha = fade;
     const blobs = st.detail === false ? [[0, 0, 1]] : [[-0.32, 0.08, 0.72], [0.34, 0.06, 0.7], [0.02, -0.28, 0.78]];
@@ -777,9 +781,10 @@ function mount(el, data, opts) {
     const labels = [], pins = [], items = [];
     for (const b of M.fps) items.push([proj(...ctr(b.f.r), 0, K)[2], "fp", b]);
     for (const b of M.stage) items.push([proj(b.x + b.w / 2, b.y + b.d / 2, 0, K)[2], "st", b]);
-    if (st.trees !== false) for (const tr of CAMPUS.arboles) items.push([proj(tr[0], tr[1], 0, K)[2], "tr", tr]);
+    if (st.trees !== false) { if (plan.treesBase !== false) for (const tr of CAMPUS.arboles) items.push([proj(tr[0], tr[1], 0, K)[2], "tr", tr]); for (const tr of plan.trees) items.push([proj(tr.x, tr.y, 0, K)[2], "ut", tr]); }
     items.sort((a, b) => a[0] - b[0]);
     for (const [, kind, b] of items) {
+      if (kind === "ut") { drawTree([b.x, b.y, 0], K, b.t); if (st.treeMode && st.treeMode.del) { const g = proj(b.x, b.y, 0, K); ctx.strokeStyle = "#ff7a66"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(g[0], g[1], 7, 0, TAU); ctx.stroke(); } continue; }
       if (kind === "tr") {
         drawTree(b, K);
         continue;
@@ -840,6 +845,11 @@ function mount(el, data, opts) {
     /* entrada principal y puntos útiles */
     { const g = proj(ENTRADA.x, ENTRADA.y, 0, K); drawPin(g[0], g[1], "🚶", false, "Entrada principal"); polys.push({ tag: { kind: "gate" }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
     if (st.pois !== false) for (const p of plan.poi) { if (p.t === "reporte" && p.estado === "resuelto") continue; const g = proj(p.x, p.y, 0, K), ty = POI[p.t] || POI.otro; drawPin(g[0], g[1], ty.e, st.selP === p.id, p.n || ty.n); polys.push({ tag: { kind: "poi", p }, pts: [[g[0] - 13, g[1] - 31], [g[0] + 13, g[1] - 31], [g[0] + 13, g[1]], [g[0] - 13, g[1]]], side: [] }); }
+    if (st.devmode && fit && (st.cardKind === "dev" || st.cardKind === "gps")) { // puntos de calibración y su desvío
+      for (const p of plan.geo.pts) { const w = geoTo(fit, p.lat, p.lon), a = proj(p.x, p.y, 0, K), b2 = proj(w[0], w[1], 0, K), d = dist(w, [p.x, p.y]) / UPM, c = d > 8 ? "#ff7a66" : d > 4 ? "#ffd166" : "#5ef0b4";
+        ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(a[0], a[1] - 7); ctx.lineTo(a[0] + 6, a[1] + 4); ctx.lineTo(a[0] - 6, a[1] + 4); ctx.closePath(); ctx.fill(); }
+    }
+    if (st.rawOn && st.raw && st.raw.length) for (const [x, y] of st.raw) { const g = proj(x, y, 0, K); ctx.fillStyle = "rgba(255,90,90,.75)"; ctx.beginPath(); ctx.arc(g[0], g[1], 2.6, 0, TAU); ctx.fill(); }
     if (st.guia && st.cal && st.cal.guia) { const g = proj(st.guia.g.p[0], st.guia.g.p[1], 0, K); drawPin(g[0], g[1], "📌", true, st.guia.g.n); }
     if (st.lpPt && st.cardKind === "lp") { const g = proj(st.lpPt[0], st.lpPt[1], 0, K); drawPin(g[0], g[1], "📌", true, ""); }
     /* lugar exacto de los artículos: el elegido y los del salón abierto */
@@ -915,6 +925,9 @@ function mount(el, data, opts) {
     if (o.kind === "stops") return openStops(keep);
     if (o.kind === "missing") return openMissing(keep);
     if (o.kind === "layers") return openLayers(keep);
+    if (o.kind === "dev") return devCard(keep);
+    if (o.kind === "trees") return treeCard(keep);
+    if (o.kind === "walk") return walkSetup();
     if (o.kind === "lp" && o.pt) return lpCard(o.pt, keep);
     if (o.kind === "item") return itemCard(o.tok, keep);
     if (o.kind === "room") { const r = M.rooms.get(o.key); if (r) return openRoom(r, false, keep); }
@@ -1004,7 +1017,7 @@ function mount(el, data, opts) {
     for (const x of order) { const r = routeN(from, x.t.target); pts = pts.concat(pts.length ? r.pts.slice(1) : r.pts); total += r.m; from = r.end; }
     st.tour = { pts, fps: order.map((x) => x.t.fp).filter(Boolean) }; st.route = null; st.stopOrder = order.map((x) => x.s);
     const rows = order.map((x, n) => { const o = x.t.h ? horario(x.t.h) : null; return `<div class="it" style="display:flex;align-items:center;gap:10px"><span class="ico" style="background:#2a6fdb;color:#fff;font-weight:800;font-size:13px">${n + 1}</span><button type="button" data-a="stopgo" data-i="${n}" style="flex:1;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer">${esc(x.t.name)}<small style="display:block;opacity:.7">${esc(x.t.sub || "")}${o ? " · " + esc(o.open ? "abierto" : "cerrado ahora") : ""}</small></button><button type="button" data-a="stoprm" data-i="${x.i}" aria-label="Quitar ${esc(x.t.name)}" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`; }).join("");
-    show("stops", head("Mi recorrido", `${order.length} parada${order.length === 1 ? "" : "s"} · unos ${nf(Math.round(total / 10) * 10 || 10)} m · ${Math.max(1, Math.round(total / 1.2 / 60))} min caminando`, true) + `<div class="mpx-bd"><p>${from0 ? "Desde donde estás" : "Desde la entrada principal"}, en el orden más corto. Toca una parada para ver cómo llegar.</p>${rows}</div>
+    show("stops", head("Mi recorrido", `${order.length} parada${order.length === 1 ? "" : "s"} · unos ${nf(Math.round(total / 10) * 10 || 10)} m · ${Math.max(1, Math.round(total / pace() / 60))} min caminando`, true) + `<div class="mpx-bd"><p>${from0 ? "Desde donde estás" : "Desde la entrada principal"}, en el orden más corto. Toca una parada para ver cómo llegar.</p>${rows}</div>
       <div class="mpx-act"><button type="button" class="blue" data-a="stopgo" data-i="0">${IC.walk}Ir a la primera</button><button type="button" class="sec" data-a="stopshare">${IC.share}Compartir</button><button type="button" class="sec" data-a="stopsclr">Vaciar</button></div>`, Object.assign({ push: true, tall: true }, opt || {}));
     fitView(true, lotBox, true); need();
   }
@@ -1062,7 +1075,7 @@ function mount(el, data, opts) {
     if (Object.keys(o).length) plan.info[k] = o; else delete plan.info[k];
     savePlan(); rebuild(); updHint(); toast("Lugar guardado"); st.stack.pop(); const r = M.rooms.get(k); if (r) openRoom(r, true, { keep: true });
   }
-  function closeCard() { st.guia = null; if (st.cal && st.cal.guia) st.cal = null; st.lpPt = null; st.selI = null; st.pinI = null; st.pinPt = null; st.sel = null; st.selB = null; st.selP = null; st.cardKind = ""; st.stack = []; card.hidden = true; $q(".mpx-dock").style.visibility = ""; if (st.addPoi) st.addPoi = null; need(); }
+  function closeCard() { if (st.walk) { walkCard(); return; } st.treeMode = null; st.guia = null; if (st.cal && st.cal.guia) st.cal = null; st.lpPt = null; st.selI = null; st.pinI = null; st.pinPt = null; st.sel = null; st.selB = null; st.selP = null; st.cardKind = ""; st.stack = []; card.hidden = true; $q(".mpx-dock").style.visibility = ""; if (st.addPoi) st.addPoi = null; need(); }
 
   function openFp(id, editing, opt) {
     const b = M.fpMap.get(id); if (!b) return; st.selB = id; st.sel = null; st.selP = null; need();
@@ -1188,10 +1201,10 @@ function mount(el, data, opts) {
     const r = routeN(from, target); r.fp = fpid; r.fromMe = !!from; st.route = r; st.tour = null;
     st.dest = { kind, key, target, name: Name, center, extra, fpid };
     const steps = (st.steps = indicaciones(r, Name, center, extra));
-    const mins = Math.max(1, Math.round(r.m / 1.2 / 60));
+    const mins = Math.max(1, Math.round(r.m / pace() / 60));
     show("go", head("Cómo llegar a " + name, `${from ? "Desde donde estás" : "Desde la entrada principal"} · unos ${nf(Math.round(r.m / 5) * 5 || 5)} m · ${mins} min caminando`, true) + `
       <div class="mpx-bd"><ol>${steps.map((s) => `<li>${esc(s.t)}</li>`).join("")}</ol>${!from ? `<p style="font-size:13px;color:rgba(200,235,222,.7)">Con «Guiarme» el celular te va diciendo por dónde ir mientras caminas.</p>` : ""}</div>
-      <div class="mpx-act"><button type="button" class="blue" data-a="navgo">${IC.walk}Guiarme</button>${motion ? `<button type="button" class="sec" data-a="preview">▶ Ver recorrido</button>` : ""}<button type="button" class="sec" data-a="back">Listo</button></div>`, { push: true, state: { kind, key } });
+      <div class="mpx-act"><button type="button" class="blue" data-a="navgo">${IC.walk}Guiarme</button>${st.devmode ? `<button type="button" class="sec" data-a="walkhere">⏱️ Cronometrar</button>` : ""}${motion ? `<button type="button" class="sec" data-a="preview">▶ Ver recorrido</button>` : ""}<button type="button" class="sec" data-a="back">Listo</button></div>`, { push: true, state: { kind, key } });
     const bd = bboxPts(r.pts.concat([center])); fitView(true, { x0: bd.x0 - 20, y0: bd.y0 - 20, x1: bd.x1 + 20, y1: bd.y1 + 20 }, true); need();
   }
   /* ---------- voz ---------- */
@@ -1275,7 +1288,7 @@ function mount(el, data, opts) {
   function navCard(msg) {
     if (st.cardKind && !["nav", "go"].includes(st.cardKind)) return;
     const x = navNext();
-    show("nav", head("Guiándote a " + (st.dest ? st.dest.name : ""), x ? `Faltan unos ${nf(Math.max(5, Math.round(x.rem / 5) * 5))} m · ${Math.max(1, Math.round(x.rem / 1.2 / 60))} min` : esc(msg || "")) +
+    show("nav", head("Guiándote a " + (st.dest ? st.dest.name : ""), x ? `Faltan unos ${nf(Math.max(5, Math.round(x.rem / 5) * 5))} m · ${Math.max(1, Math.round(x.rem / pace() / 60))} min` : esc(msg || "")) +
       (x ? `<div class="mpx-nav"><i>${x.icon}</i><div><b>${esc(x.s.t)}</b><small>${x.s.at >= st.route.pts.length - 1 ? "" : "en " + nf(Math.max(1, Math.round(x.dNext))) + " m"}</small></div></div>` : `<div class="mpx-bd"><p>${esc(msg || "")}</p></div>`) +
       `<div class="mpx-act"><button type="button" class="blue" data-a="ar">📷 Cámara</button><button type="button" class="sec" data-a="voice">${st.voice ? "🔊 Voz" : "🔇 Sin voz"}</button><button type="button" class="sec" data-a="navend">Terminar</button></div>`, { keep: true });
   }
@@ -1376,7 +1389,7 @@ function mount(el, data, opts) {
   /* ---------- medir distancias ---------- */
   function measureCard() {
     const P = st.measure || []; let m = 0; for (let i = 1; i < P.length; i++) m += dist(P[i - 1], P[i]); m /= UPM;
-    show("measure", head("📏 Medir distancia", P.length < 2 ? "Toca en el mapa el punto de inicio y luego el siguiente" : `${nf(Math.round(m))} m en línea recta · unos ${Math.max(1, Math.round(m / 1.2 / 60))} min caminando`) + `<div class="mpx-act"><button type="button" class="sec" data-a="mclear">Empezar de nuevo</button><button type="button" data-a="mdone">Listo</button></div>`, { keep: true });
+    show("measure", head("📏 Medir distancia", P.length < 2 ? "Toca en el mapa el punto de inicio y luego el siguiente" : `${nf(Math.round(m))} m en línea recta · unos ${Math.max(1, Math.round(m / pace() / 60))} min caminando`) + `<div class="mpx-act"><button type="button" class="sec" data-a="mclear">Empezar de nuevo</button><button type="button" data-a="mdone">Listo</button></div>`, { keep: true });
     need();
   }
 
@@ -1404,7 +1417,7 @@ function mount(el, data, opts) {
       const g = await sample(15000); if (!g || g.acc > 12) return;
       const id = kind + ":" + key, pts = plan.geo.pts.filter((p) => p.src !== id);
       pts.push({ lat: +g.lat.toFixed(7), lon: +g.lon.toFixed(7), x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, acc: Math.round((g.acc + 4) * 10) / 10, at: Date.now(), auto: 1, src: id });
-      const manual = pts.filter((p) => !p.auto), auto = pts.filter((p) => p.auto).slice(-22); plan.geo.pts = manual.slice(-30).concat(auto);
+      const manual = pts.filter((p) => !p.auto), auto = pts.filter((p) => p.auto).slice(-40); plan.geo.pts = manual.slice(-30).concat(auto);
       savePlan(); toast("📡 Gracias: tu ubicación afinó el mapa para todos");
     } catch (e) { }
   }
@@ -1423,7 +1436,7 @@ function mount(el, data, opts) {
     for (const b of order) { const r = route(from, { rect: b.f.r }); pts = pts.concat(from ? r.pts.slice(1) : r.pts); total += r.m; from = r.end; }
     st.tour = { pts, fps: order.map((b) => b.id) }; st.route = null;
     const rows = order.map((b, i) => { const p = b.areas.reduce((s, r) => s + (r.n - r.si - r.no), 0), rr = b.areas.filter((r) => r.n - r.si - r.no > 0).length; return `<button type="button" class="it" data-fp="${b.id}"><span class="ico" style="background:#2a6fdb;color:#fff;font-weight:800;font-size:13px">${i + 1}</span><span>${esc(fpName(b.id))}<small>${nf(rr)} lugar${rr === 1 ? "" : "es"} con pendientes</small></span><small>${nf(p)} sin revisar</small></button>`; }).join("");
-    show("tour", head("Ruta de revisión", `${order.length} edificio${order.length === 1 ? "" : "s"} · unos ${nf(Math.round(total / 10) * 10)} m caminando · ${Math.max(1, Math.round(total / 1.2 / 60))} min`, true) + `<div class="mpx-bd"><p>Empieza en la entrada y sigue los números. Así recorres todo lo que falta revisar sin regresar de más.</p>${rows}</div>`, Object.assign({ push: true, tall: true }, opt || {}));
+    show("tour", head("Ruta de revisión", `${order.length} edificio${order.length === 1 ? "" : "s"} · unos ${nf(Math.round(total / 10) * 10)} m caminando · ${Math.max(1, Math.round(total / pace() / 60))} min`, true) + `<div class="mpx-bd"><p>Empieza en la entrada y sigue los números. Así recorres todo lo que falta revisar sin regresar de más.</p>${rows}</div>`, Object.assign({ push: true, tall: true }, opt || {}));
     fitView(true, lotBox, true); need();
   }
 
@@ -1443,13 +1456,145 @@ function mount(el, data, opts) {
     fitView(true, lotBox, true); need();
   }
 
+  /* ---------- lo que el mapa aprende de los recorridos cronometrados ---------- */
+  const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : null; };
+  function learn() { // velocidad al caminar de verdad (mediana de los recorridos), para que los minutos estimados sean reales
+    const v = (plan.walks || []).map((w) => w.m / w.s).filter((x) => x >= 0.4 && x <= 2.6);
+    st.spd = v.length >= 2 ? med(v) : v.length === 1 ? (v[0] + 1.2) / 2 : null; st.spdN = v.length;
+  }
+  const pace = () => st.spd || 1.2;
+  const fmtT = (sec) => { sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec / 60), x = sec % 60; return m ? `${m} min${x ? " " + x + " s" : ""}` : `${x} s`; };
+  const pairTimes = (a, b) => (plan.walks || []).filter((w) => (w.from.id === a && w.to.id === b) || (w.from.id === b && w.to.id === a)).map((w) => w.s);
+  /* lugares para elegir salida y llegada (edificios, secciones, puntos útiles y la entrada) */
+  function placeList() {
+    const L = [{ id: "ent", n: "Entrada principal", g: "Entrada" }];
+    for (const b of M.fps) L.push({ id: "fp:" + b.id, n: fpName(b.id), g: "Edificios" });
+    for (const P of M.secs.values()) L.push({ id: "sec:" + P.sid, n: P.name + " · " + fpName(P.fp.id), g: "Salones y oficinas" });
+    for (const q of plan.poi) if (q.t !== "reporte") L.push({ id: "poi:" + q.id, n: q.n || (POI[q.t] || POI.otro).n, g: "Puntos útiles" });
+    return L;
+  }
+  function placeTarget(id) {
+    if (id === "ent") return { pt: [ENTRADA.x, ENTRADA.y] };
+    const [k, v] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+    if (k === "fp") { const b = M.fpMap.get(v); return b ? { rect: b.f.r } : null; }
+    if (k === "sec") { const P = M.secs.get(v); return P ? { rect: P.fp.f.r } : null; }
+    if (k === "poi") { const q = plan.poi.find((x) => x.id === v); return q ? { pt: [q.x, q.y] } : null; }
+    return null;
+  }
+  const placeName = (id) => (placeList().find((x) => x.id === id) || { n: id }).n;
+  const placeOpts = (sel) => { const L = placeList(), G = [...new Set(L.map((x) => x.g))]; return G.map((g) => `<optgroup label="${esc(g)}">${L.filter((x) => x.g === g).map((x) => `<option value="${esc(x.id)}"${x.id === sel ? " selected" : ""}>${esc(x.n)}</option>`).join("")}</optgroup>`).join(""); };
+  function walkSetup(from, to) {
+    from = from || st.walkFrom || "ent"; to = to || st.walkTo || (M.fps[0] ? "fp:" + M.fps[0].id : "ent");
+    show("walk", head("⏱️ Recorrido cronometrado", "Enséñale al mapa cuánto se tarda y dónde está cada lugar", true) + `<div class="mpx-bd">
+      <label class="fld"><span>Salgo de</span><select data-v="wfrom">${placeOpts(from)}</select></label>
+      <label class="fld"><span>Voy a</span><select data-v="wto">${placeOpts(to)}</select></label>
+      <p style="font-size:13px;opacity:.8">Párate en la banqueta frente a la entrada del lugar de salida. Al tocar <b>Iniciar</b> empieza el temporizador y la voz te guía. Camina normal y toca <b>Llegué</b> frente a la entrada del destino. El mapa guarda el tiempo, aprende tu paso y usa el GPS del camino para afinar la posición.</p>
+      ${st.spd ? `<p style="font-size:13px">Paso aprendido: <b>${st.spd.toFixed(2)} m/s</b> (${st.spdN} recorrido${st.spdN === 1 ? "" : "s"})</p>` : ""}</div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="walkstart">▶ Iniciar</button><button type="button" class="sec" data-a="back">Cancelar</button></div>`, { push: true });
+  }
+  function walkStart() {
+    const f = card.querySelector('[data-v="wfrom"]').value, t = card.querySelector('[data-v="wto"]').value;
+    if (f === t) { toast("Elige dos lugares distintos"); return; }
+    const A = placeTarget(f), B = placeTarget(t); if (!A || !B) return;
+    st.walkFrom = f; st.walkTo = t;
+    const a0 = A.pt || route(null, A).end, r = routeN(a0, B), steps = indicaciones(r, placeName(t), r.end, []);
+    const cum = [0]; for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + dist(r.pts[i - 1], r.pts[i]) / UPM);
+    const W = (st.walk = { from: f, to: t, a: a0, b: r.end, r, steps, cum, t0: Date.now(), fx: [], said: 0, min: 0 });
+    st.route = r; st.tour = null; st.voiceWas = st.voice; st.voice = true;
+    if (geoOk()) W.wid = navigator.geolocation.watchPosition((p) => { W.fx.push({ t: Date.now() - W.t0, lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 50 }); if (fit && st.watch == null) { gpsFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.timestamp || Date.now()); need(); } }, () => { }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    speak(`Recorrido a ${placeName(t)}. Son unos ${Math.round(r.m / 5) * 5 || 5} metros. ${steps[0] ? steps[0].t : ""}`);
+    W.tick = setInterval(walkTick, 1000); walkCard(); fitView(true, bboxPts(r.pts), true); need();
+  }
+  function walkProg(W) { // cuánto llevas: por GPS si el plano está calibrado, si no por tiempo y tu paso
+    const el = (Date.now() - W.t0) / 1000, byT = Math.min(W.r.m, el * pace());
+    if (fit && st.me && !st.me.manual) { const P = W.r.pts, me = [st.me.x, st.me.y]; let best = Infinity, at = 0; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, u = L2 ? clamp(((me[0] - a[0]) * (b[0] - a[0]) + (me[1] - a[1]) * (b[1] - a[1])) / L2, 0, 1) : 0, d = dist(me, [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); if (d < best) { best = d; at = W.cum[i - 1] + (W.cum[i] - W.cum[i - 1]) * u; } } if (best < 25 * UPM) return { el, done: at, gps: true }; }
+    return { el, done: byT, gps: false };
+  }
+  function walkTick() {
+    const W = st.walk; if (!W) return; const g = walkProg(W);
+    for (const sp of W.steps) if (sp.at > W.said && sp.at < W.r.pts.length - 1 && W.cum[sp.at] - g.done < 6) { W.said = sp.at; speak(sp.t); buzz(50); }
+    const m = Math.floor(g.el / 60); if (m > W.min) { W.min = m; speak(`Llevas ${m} minuto${m === 1 ? "" : "s"}.`); }
+    if (g.gps && W.r.m - g.done < 6 && !W.near) { W.near = true; speak("Ya casi llegas. Toca Llegué al estar frente a la entrada."); }
+    if (st.cardKind === "walk2") walkCard();
+  }
+  function walkCard() {
+    const W = st.walk; if (!W) return; const g = walkProg(W), est = W.r.m / pace(), prev = pairTimes(W.from, W.to);
+    show("walk2", head(`⏱️ ${fmtT(g.el)}`, `${esc(placeName(W.from))} → ${esc(placeName(W.to))}`) + `<div class="mpx-bd">
+      <div style="height:8px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:${Math.round(clamp(g.done / W.r.m, 0, 1) * 100)}%;background:#31c48d"></div></div>
+      <p>Llevas unos <b>${nf(Math.round(g.done))} m</b> de ${nf(Math.round(W.r.m))} m ${g.gps ? "(por GPS)" : "(estimado por tiempo)"} · se calcula ${fmtT(est)}${prev.length ? ` · tu mejor tiempo aquí: ${fmtT(Math.min(...prev))}` : ""}</p>
+      <p style="font-size:13px;opacity:.75">${W.fx.length} lecturas de GPS guardadas</p></div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="walkok" style="font-size:17px;padding:14px 22px">✅ Llegué</button><button type="button" class="sec" data-a="walkx">Cancelar</button></div>`, { keep: st.cardKind === "walk2" || st.cardKind === "walk" });
+  }
+  function walkStop() { const W = st.walk; if (!W) return; clearInterval(W.tick); if (W.wid != null) navigator.geolocation.clearWatch(W.wid); st.walk = null; st.voice = st.voiceWas !== undefined ? st.voiceWas : st.voice; }
+  function walkDone() {
+    const W = st.walk; if (!W) return; const s = (Date.now() - W.t0) / 1000; walkStop();
+    if (s < 8) { toast("Muy corto: no lo guardé"); closeCard(); return; }
+    const id = Math.random().toString(36).slice(2, 9), fx = W.fx;
+    // lectura promedio de un tramo (solo las buenas)
+    const avg = (L) => { L = L.filter((f) => f.acc <= 30); if (!L.length) return null; const amin = Math.min(...L.map((f) => f.acc)); L = L.filter((f) => f.acc <= amin * 1.8 + 2); let w = 0, la = 0, lo = 0; for (const f of L) { const k = 1 / (f.acc * f.acc); w += k; la += f.lat * k; lo += f.lon * k; } return { lat: la / w, lon: lo / w, acc: med(L.map((f) => f.acc)), n: L.length }; };
+    const newPts = [], add = (g, w, extra, tag) => { if (!g) return; newPts.push({ lat: +g.lat.toFixed(7), lon: +g.lon.toFixed(7), x: Math.round(w[0] * 10) / 10, y: Math.round(w[1] * 10) / 10, acc: Math.round((g.acc + extra) * 10) / 10, at: Date.now(), auto: 1, src: "walk:" + id + ":" + tag }); };
+    const spd = W.r.m / s, real = spd >= 0.4 && spd <= 2.6; // si el paso es imposible, algo se tocó a destiempo: no se aprende de este
+    if (real) { add(avg(fx.filter((f) => f.t <= 6000)), W.a, 5, "s"); add(avg(fx.filter((f) => f.t >= s * 1000 - 6000)), W.b, 5, "e"); }
+    if (s >= 20 && spd >= 0.5 && spd <= 2.4) for (const u of [0.3, 0.5, 0.7]) { // a medio camino, suponiendo paso parejo (pesan poco)
+      const tt = u * s * 1000, near = fx.filter((f) => Math.abs(f.t - tt) <= 2500 && f.acc <= 15); if (!near.length) continue;
+      const dd = u * W.r.m; let i = 1; while (i < W.cum.length - 1 && W.cum[i] < dd) i++; const k = (dd - W.cum[i - 1]) / Math.max(0.01, W.cum[i] - W.cum[i - 1]), P = W.r.pts, w = [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * k, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * k];
+      add(avg(near), w, 10, "m" + Math.round(u * 10));
+    }
+    const rec = { id, from: { id: W.from, n: placeName(W.from) }, to: { id: W.to, n: placeName(W.to) }, m: Math.round(W.r.m), s: Math.round(s), at: Date.now(), fx: fx.length, cal: newPts.length };
+    if (opts.user) rec.by = String(opts.user).slice(0, 40);
+    plan.walks.push(rec); if (plan.walks.length > 150) plan.walks = plan.walks.slice(-150);
+    if (newPts.length) { const all = plan.geo.pts.concat(newPts), manual = all.filter((p) => !p.auto), auto = all.filter((p) => p.auto).slice(-40); plan.geo.pts = manual.slice(-30).concat(auto); }
+    savePlan();
+    const say = `Llegaste a ${rec.to.n} en ${fmtT(s).replace("min", "minutos").replace(" s", " segundos")}. Recorrido guardado.`; speak(say); buzz([80, 60, 160]);
+    show("walkok", head("✅ Recorrido guardado", `${esc(rec.from.n)} → ${esc(rec.to.n)}`) + `<div class="mpx-bd"><dl class="kv" style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0"><dt>Tiempo</dt><dd>${fmtT(s)}</dd><dt>Distancia</dt><dd>${nf(rec.m)} m</dd><dt>Tu paso</dt><dd>${spd.toFixed(2)} m/s${real ? "" : " ⚠️ no parece real (¿tocaste Iniciar o Llegué a destiempo?): no se usó para aprender"}</dd><dt>Paso aprendido</dt><dd>${st.spd ? st.spd.toFixed(2) + " m/s (" + st.spdN + " recorridos)" : "—"}</dd><dt>Puntos de calibración</dt><dd>${newPts.length ? "+" + newPts.length + " automáticos" : !real ? "ninguno" : fx.length ? "ninguno (señal débil)" : "ninguno (sin GPS)"}</dd>${fit && fit.err != null ? `<dt>Precisión del plano</dt><dd>±${fit.err < 1 ? "<1" : nf(Math.round(fit.err))} m</dd>` : ""}</dl></div>
+      <div class="mpx-act"><button type="button" class="blue" data-a="walkagain">⏱️ Otro recorrido</button><button type="button" class="sec" data-a="dev">🛠️ Ver datos</button><button type="button" class="sec" data-a="close">Listo</button></div>`, { keep: true });
+    st.walkFrom = W.to; // el siguiente sale de donde llegaste
+    need();
+  }
+  /* ---------- modo desarrollador ---------- */
+  function devBtn() { const b = $q('[data-a="dev"]'); if (b) b.hidden = !st.devmode; }
+  function devCard(opt) {
+    const f = fit, pts = plan.geo.pts, res = (p) => { if (!f) return null; const w = geoTo(f, p.lat, p.lon); return dist(w, [p.x, p.y]) / UPM; };
+    const kind = (p) => (p.src || "").startsWith("guia:") ? "🧭 guía" : (p.src || "").startsWith("walk:") ? "⏱️ recorrido" : (p.src || "").startsWith("sec:") || (p.src || "").startsWith("room:") || (p.src || "").startsWith("fp:") ? "🏷️ letrero" : (p.src || "").startsWith("pt:") ? "📍 estoy aquí" : "✋ a mano";
+    const W = (plan.walks || []).slice().reverse();
+    const me = st.me && !st.me.manual ? st.me : null;
+    show("dev", head("🛠️ Modo desarrollador", "Datos que el mapa usa y aprende", true) + `<div class="mpx-bd">
+      <h4>En vivo</h4><p style="font-size:13px;line-height:1.6">GPS: ${st.watch != null ? (me ? `±${nf(Math.round(me.raw || 0))} m crudo → ±${nf(Math.max(1, Math.round(me.acc)))} m filtrado · ${me.n || 0} lecturas` : "esperando señal…") : "apagado"}<br>Plano: ${f ? (f.err != null ? `±${f.err < 1 ? "<1" : f.err.toFixed(1)} m · ${f.used} de ${f.n} puntos${f.bad ? ` (${f.bad} descartados)` : ""} · escala ${(f.scale * 100).toFixed(1)}%` : `${f.n} punto${f.n === 1 ? "" : "s"} (faltan para medir el error)`) : "sin calibrar"}<br>Paso para tiempos: ${pace().toFixed(2)} m/s ${st.spd ? `(aprendido de ${st.spdN})` : "(estándar)"}</p>
+      <div class="seg2" role="group" aria-label="Herramientas" style="flex-wrap:wrap"><button type="button" data-a="walknew">⏱️ Nuevo recorrido</button><button type="button" data-a="calguide">🧭 Calibración guiada</button><button type="button" data-a="trees">🌳 Poner árboles</button><button type="button" data-a="devraw" aria-pressed="${!!st.rawOn}">Lecturas crudas</button><button type="button" data-a="devexp">⬇️ Exportar</button></div>
+      <h4>Recorridos (${W.length})</h4>${W.length ? W.slice(0, 40).map((w) => `<div class="it" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${esc(w.from.n)} → ${esc(w.to.n)}<small style="display:block;opacity:.7">${fmtT(w.s)} · ${nf(w.m)} m · ${(w.m / w.s).toFixed(2)} m/s${w.cal ? ` · +${w.cal} puntos` : ""}${w.by ? " · " + esc(w.by) : ""} · ${new Date(w.at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}</small></span><button type="button" data-a="devwdel" data-i="${esc(w.id)}" aria-label="Borrar recorrido" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`).join("") : `<p style="font-size:13px;opacity:.75">Todavía no hay. Haz uno con «Nuevo recorrido».</p>`}
+      <h4>Puntos de calibración (${pts.length})</h4>${pts.length ? pts.map((p, i) => ({ p, i, r: res(p) })).sort((a, b) => (b.r || 0) - (a.r || 0)).slice(0, 60).map(({ p, i, r }) => `<div class="it" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${kind(p)} · ±${nf(Math.round(p.acc || 0))} m${r != null ? ` · <b style="color:${r > 8 ? "#ff9b8a" : r > 4 ? "#ffd98a" : "#9ff3d2"}">desvío ${r.toFixed(1)} m</b>` : ""}<small style="display:block;opacity:.7">${p.at ? new Date(p.at).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</small></span><button type="button" data-a="devpdel" data-i="${i}" aria-label="Borrar este punto" style="background:none;border:0;color:inherit;opacity:.65;font-size:16px;padding:6px;cursor:pointer">✕</button></div>`).join("") : `<p style="font-size:13px;opacity:.75">Sin puntos.</p>`}
+      ${pts.some((p) => p.auto) ? `<p><button type="button" class="sec" data-a="devautodel">Borrar puntos automáticos</button></p>` : ""}
+      <p style="font-size:12px;opacity:.65">En el mapa, cada triángulo es un punto de calibración y la línea muestra cuánto se desvía. Los de desvío grande (rojo) conviene borrarlos o medirlos de nuevo.</p></div>`, Object.assign({ push: true, tall: true }, opt || {}));
+    need();
+  }
+  /* poner árboles a mano: 4 tipos; toca el mapa para ponerlos o, en «Quitar», toca uno para borrarlo */
+  function treeCard(opt) {
+    const M2 = (st.treeMode = st.treeMode || { t: "pg", del: false }), cnt = (k) => plan.trees.filter((t) => t.t === k).length;
+    show("trees", head("🌳 Poner árboles", M2.del ? "Toca un árbol puesto a mano para quitarlo" : `Toca el mapa donde va cada ${TREE_T[M2.t].n.toLowerCase()}`, true) + `<div class="mpx-bd">
+      <div class="seg2" role="group" aria-label="Tipo de árbol" style="flex-wrap:wrap">${Object.entries(TREE_T).map(([k, T]) => `<button type="button" data-a="tt" data-t="${k}" aria-pressed="${!M2.del && M2.t === k}">${T.palm ? "🌴" : "🌳"} ${T.n} (${cnt(k)})</button>`).join("")}<button type="button" data-a="tdel" aria-pressed="${M2.del}">🗑️ Quitar</button></div>
+      <button type="button" class="it" data-a="tbase" role="switch" aria-checked="${plan.treesBase !== false}"><span class="ico">${plan.treesBase !== false ? "✅" : "⬜"}</span><span>Mostrar los árboles que ya venían<small>Apágalo para dejar solo los que pusiste tú, como en la escuela real</small></span></button>
+      <p style="font-size:13px;opacity:.75">Acércate al mapa para ponerlos con precisión. Se guardan para todos.</p></div>
+      <div class="mpx-act">${plan.trees.length ? `<button type="button" class="sec" data-a="tundo">↩️ Deshacer último</button>` : ""}<button type="button" data-a="tdone">Listo</button></div>`, Object.assign({ push: true }, opt || {}));
+    need();
+  }
+  function treeTap(x, y) {
+    const p = unproj(x, y), M2 = st.treeMode;
+    if (M2.del) { let bi = -1, bd = 5 * UPM; plan.trees.forEach((t, i) => { const d = dist(p, [t.x, t.y]); if (d < bd) { bd = d; bi = i; } }); if (bi < 0) { toast("Toca justo encima de un árbol puesto a mano"); return; } plan.trees.splice(bi, 1); }
+    else plan.trees.push({ id: Math.random().toString(36).slice(2, 8), x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10, t: M2.t });
+    savePlan(); treeCard({ keep: true });
+  }
+  function devExport() {
+    const txt = JSON.stringify({ exportado: new Date().toISOString(), plano: { puntos: plan.geo.pts, recorridos: plan.walks }, ajuste: fit ? { n: fit.n, usados: fit.used, descartados: fit.bad, errorM: fit.err, escala: fit.scale } : null, pasoMs: pace() }, null, 1);
+    try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "application/json" })); a.download = "mapa-datos.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800); } catch (e) { if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast("Copiado")).catch(() => { }); }
+  }
+
   /* ---------- capas del mapa ---------- */
-  const LAYS = [["detail", "Detalle realista", "Texturas, ventanas, techos y palmeras"], ["sun", "Sombras del sol", "Según la hora real"], ["trees", "Árboles", ""], ["lbl", "Nombres de salones", "Los edificios siempre se ven"], ["pois", "Puntos útiles", "Baños, bebederos, rampas, reportes…"], ["ppl", "Resguardantes", "Bolitas de colores en cada salón"], ["scalebar", "Barra de escala", "Metros en la esquina"], ["mini0", "Mapa pequeño de ubicación", "Aparece al acercarte; tócalo para moverte"], ["snap", "Pegar mi punto al andador", "Con GPS, cuando estás afuera"]];
+  const LAYS = [["detail", "Detalle realista", "Texturas, ventanas, techos y palmeras"], ["sun", "Sombras del sol", "Según la hora real"], ["trees", "Árboles", ""], ["lbl", "Nombres de salones", "Los edificios siempre se ven"], ["pois", "Puntos útiles", "Baños, bebederos, rampas, reportes…"], ["ppl", "Resguardantes", "Bolitas de colores en cada salón"], ["scalebar", "Barra de escala", "Metros en la esquina"], ["mini0", "Mapa pequeño de ubicación", "Aparece al acercarte; tócalo para moverte"], ["snap", "Pegar mi punto al andador", "Con GPS, cuando estás afuera"], ["devmode", "Modo desarrollador", "Recorridos cronometrados, calibración y datos del GPS"]];
   function openLayers(opt) {
-    const row = ([k, t, d]) => `<button type="button" class="it" data-a="lay" data-k="${k}" role="switch" aria-checked="${st[k] !== false}"><span class="ico">${st[k] !== false ? "✅" : "⬜"}</span><span>${t}${d ? `<small>${d}</small>` : ""}</span></button>`;
+    const on = (k) => (k === "devmode" ? !!st.devmode : st[k] !== false), row = ([k, t, d]) => `<button type="button" class="it" data-a="lay" data-k="${k}" role="switch" aria-checked="${on(k)}"><span class="ico">${on(k) ? "✅" : "⬜"}</span><span>${t}${d ? `<small>${d}</small>` : ""}</span></button>`;
     show("layers", head("Capas del mapa", "Elige qué se ve. Se guarda en este aparato.", true) + `<div class="mpx-bd"><h4>Estilo</h4><div class="seg2" role="group" aria-label="Estilo del mapa">${[["real", "Real"], ["rev", "Revisión"], ["cant", "Cantidad"], ["baja", "Bajas"]].map(([m, t]) => `<button type="button" data-a="lmode" data-mm="${m}" aria-pressed="${st.mode === m}">${t}</button>`).join("")}</div><h4>Mostrar</h4>${LAYS.map(row).join("")}</div>`, Object.assign({ push: true }, opt || {}));
   }
-  function setLay(k) { st[k] = st[k] === false; const o = {}; for (const [kk] of LAYS) if (st[kk] === false) o[kk] = false; try { localStorage.setItem("cnlp_mapa_layers", JSON.stringify(o)); } catch (e) { } if (k === "sun") st.sunAt = null; openLayers({ keep: true }); need(); }
+  function setLay(k) { if (k === "devmode") { st.devmode = !st.devmode; try { localStorage.setItem("cnlp_mapa_dev", st.devmode ? "1" : ""); } catch (e) { } devBtn(); openLayers({ keep: true }); need(); return; } st[k] = st[k] === false; const o = {}; for (const [kk] of LAYS) if (st[kk] === false) o[kk] = false; try { localStorage.setItem("cnlp_mapa_layers", JSON.stringify(o)); } catch (e) { } if (k === "sun") st.sunAt = null; openLayers({ keep: true }); need(); }
 
   /* ---------- puntos útiles ---------- */
   function openPoi(p, opt) {
@@ -1561,7 +1706,7 @@ function mount(el, data, opts) {
       if (r.acc > 25) { toast("La señal está muy débil aquí. Sal a un lugar más abierto y vuelve a intentar."); b.disabled = false; b.textContent = "📍 Intentar otra vez"; return; }
       plan.geo.pts = plan.geo.pts.filter((p) => p.src !== "guia:" + G.g.k);
       plan.geo.pts.push({ lat: +r.lat.toFixed(7), lon: +r.lon.toFixed(7), x: Math.round(G.g.p[0] * 10) / 10, y: Math.round(G.g.p[1] * 10) / 10, acc: Math.round(r.acc * 10) / 10, at: Date.now(), src: "guia:" + G.g.k });
-      if (plan.geo.pts.length > 40) plan.geo.pts = plan.geo.pts.slice(-40);
+      if (plan.geo.pts.length > 70) plan.geo.pts = plan.geo.pts.slice(-70);
       savePlan(); toast(`✓ Medido (±${nf(Math.max(1, Math.round(r.acc)))} m). Vamos al siguiente.`); calGuide(G.i + 1);
     } catch (e) { b.disabled = false; b.textContent = "📍 Intentar otra vez"; toast(geoErr(e)); }
   }
@@ -1604,7 +1749,7 @@ function mount(el, data, opts) {
   /* filtro del punto azul: promedia lecturas según su precisión (Kalman), ignora brincos imposibles caminando
      y, si estás afuera, lo pega al andador más cercano cuando la señal lo permite */
   function gpsFix(lat, lon, acc, t) {
-    acc = clamp(acc || 30, 2.5, 300); const w = geoTo(fit, lat, lon);
+    acc = clamp(acc || 30, 2.5, 300); const w = geoTo(fit, lat, lon); if (st.rawOn) { (st.raw = st.raw || []).push([w[0], w[1], acc]); if (st.raw.length > 200) st.raw.shift(); }
     const kf = (st.kf = kfStep(st.kf, w, acc, t)); if (kf.held) return false;
     if (st.me && st.me.manual && Date.now() - (st.me.at || 0) < 90000 && dist([kf.x, kf.y], [st.me.x, st.me.y]) / UPM < 30) return false; // acabas de decir dónde estás: eso manda un rato
     let p = [kf.x, kf.y]; const sdm = Math.sqrt(kf.v) / UPM;
@@ -1712,6 +1857,7 @@ function mount(el, data, opts) {
   }
   function onTap(x, y) {
     if (st.mini && x >= st.mini.x && x <= st.mini.x + st.mini.w && y >= st.mini.y && y <= st.mini.y + st.mini.h) { const m = st.mini, wx = m.b.x0 + ((x - m.x) / m.w) * (m.b.x1 - m.b.x0), wy = m.b.y0 + ((y - m.y) / m.h) * (m.b.y1 - m.b.y0); st.follow = false; lookAt(wx, wy, 0, cam.scale); return; }
+    if (st.treeMode && st.cardKind === "trees") { treeTap(x, y); return; }
     if (st.cal && st.cal.guia) { toast("Párate en el lugar del 📌 y toca «Ya estoy aquí»"); return; }
     if (st.cal) { st.cal.pt = unproj(x, y); gpsCard(); return; }
     if (st.measure) { st.measure.push(unproj(x, y)); measureCard(); return; }
@@ -1795,6 +1941,23 @@ function mount(el, data, opts) {
     else if (a === "ficha") { const s = JSON.parse(card.dataset.state || "{}"); if (s.tok && opts.onOpen) opts.onOpen("item", s.tok); }
     else if (a === "missing") { st.route = null; openMissing(); }
     else if (a === "layers") openLayers();
+    else if (a === "dev") devCard();
+    else if (a === "trees") treeCard();
+    else if (a === "tt") { st.treeMode.t = b.dataset.t; st.treeMode.del = false; treeCard({ keep: true }); }
+    else if (a === "tdel") { st.treeMode.del = !st.treeMode.del; treeCard({ keep: true }); }
+    else if (a === "tbase") { plan.treesBase = plan.treesBase === false; savePlan(); treeCard({ keep: true }); }
+    else if (a === "tundo") { plan.trees.pop(); savePlan(); treeCard({ keep: true }); }
+    else if (a === "tdone") { st.treeMode = null; closeCard(); }
+    else if (a === "walknew" || a === "walkagain") walkSetup();
+    else if (a === "walkhere") { const d = st.dest; const to = d ? (d.kind === "sec" ? "sec:" + d.key : d.kind === "fp" ? "fp:" + d.key : d.kind === "poi" ? "poi:" + d.key : d.fpid ? "fp:" + d.fpid : null) : null; const near = st.me ? nearB([st.me.x, st.me.y]) : null; walkSetup(near && near.d < 15 ? "fp:" + near.b.id : null, to); }
+    else if (a === "walkstart") walkStart();
+    else if (a === "walkok") walkDone();
+    else if (a === "walkx") { walkStop(); try { speechSynthesis.cancel(); } catch (e) { } st.route = null; closeCard(); toast("Recorrido cancelado"); }
+    else if (a === "devwdel") { plan.walks = plan.walks.filter((w) => w.id !== b.dataset.i); plan.geo.pts = plan.geo.pts.filter((p) => !(p.src || "").startsWith("walk:" + b.dataset.i + ":")); savePlan(); devCard({ keep: true }); }
+    else if (a === "devpdel") { plan.geo.pts.splice(+b.dataset.i, 1); savePlan(); devCard({ keep: true }); }
+    else if (a === "devautodel") { plan.geo.pts = plan.geo.pts.filter((p) => !p.auto); savePlan(); devCard({ keep: true }); toast("Borré los puntos automáticos"); }
+    else if (a === "devraw") { st.rawOn = !st.rawOn; if (!st.rawOn) st.raw = []; devCard({ keep: true }); }
+    else if (a === "devexp") devExport();
     else if (a === "lpgo" || a === "lphere" || a === "lppoi" || a === "lprep" || a === "lpmeas") {
       const pt = (JSON.parse(card.dataset.state || "{}").pt) || st.lpPt; if (!pt) return; st.lpPt = null;
       if (a === "lpgo") goTo("pt", pt);
@@ -1902,7 +2065,7 @@ function mount(el, data, opts) {
   size(); setData(data); fitView(false); updHint();
   if (data.items.length === 0) { const e2 = document.createElement("div"); e2.style.cssText = "position:absolute;left:0;right:0;bottom:90px;text-align:center;color:rgba(214,240,230,.8);font-size:14px;padding:0 24px;pointer-events:none"; e2.textContent = "Todavía no hay artículos para colocar en el mapa."; root.appendChild(e2); }
   stopsChip();
-  Object.assign(st, LAY); setMode(st.mode);
+  Object.assign(st, LAY); try { st.devmode = localStorage.getItem("cnlp_mapa_dev") === "1"; } catch (e) { } devBtn(); learn(); setMode(st.mode);
   const api = {
     setData,
     setPlan(p) { if (["fpedit", "redit", "poiform"].includes(st.cardKind) || st.cal) return; plan = normPlan(p); fit = geoFit(plan.geo.pts); rebuild(); updHint(); const s = card.hidden ? null : JSON.parse(card.dataset.state || "{}"); if (s && ["fp", "room", "poi", "dir", "sec"].includes(s.kind)) reopen(s); },
@@ -1911,7 +2074,7 @@ function mount(el, data, opts) {
     filter(q) { setFilt(q); },
     focus(kind, key) { if (kind === "filt") { setFilt(key); return; } if (kind === "search") { inp.value = key; search(key); return; } if (kind === "stops") { openStops(); return; } if (kind === "missing") { openMissing(); return; } if (kind === "sec") { const P = M.secs.get(key); if (P) openSec(P); return; } if (kind === "room") { const r = M.rooms.get(key); if (r) { st.hl = new Set([key]); openRoom(r); } } else if (kind === "per") personCard(key); else if (kind === "item") itemCard(key); else if (kind === "itempin") { if (M.byTok.get(key)) { itemCard(key); pinStart(key); } } else if (kind === "fp") openFp(key); else if (kind === "poi") { const p = plan.poi.find((x) => x.id === key); if (p) openPoi(p); } else if (kind === "dir") openDir(); },
     stats() { return { me: st.me ? { x: Math.round(st.me.x), y: Math.round(st.me.y), acc: Math.round(st.me.acc * 10) / 10 } : null, fit: fit ? { n: fit.n, used: fit.used, err: fit.err } : null, secs: [...M.secs.values()].map((P) => ({ sid: P.sid, fp: P.fp.id, areas: P.areas.map((a) => a.key), n: P.n })), rooms: M.rooms.size, placed: M.fps.map((b) => ({ id: b.id, name: fpName(b.id), rooms: b.rooms.length, n: b.n, up: b.up })), stage: M.stage.map((b) => ({ z: b.z, rooms: b.rooms.length, n: b.n })), geo: fit ? { n: fit.n, scale: fit.scale } : null, poi: plan.poi.length, route: st.route ? { m: Math.round(st.route.m), pts: st.route.pts.length } : null, tour: st.tour ? st.tour.fps : null, card: st.cardKind }; },
-    destroy() { dead = true; arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
+    destroy() { dead = true; walkStop(); arClose(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} if (raf) cancelAnimationFrame(raf); stopTrack(); if (ro) ro.disconnect(); window.removeEventListener("resize", size); el.innerHTML = ""; },
   };
   if (opts.start && opts.start.here) setTimeout(() => { try { if (setHere(opts.start.kind, opts.start.key)) autoCal(opts.start.kind, opts.start.key); } catch (e) {} }, 40);
   if (opts.start && opts.start.kind) setTimeout(() => { try { if (opts.start.go) api.navigate(opts.start.kind, opts.start.key) || api.focus(opts.start.kind, opts.start.key); else api.focus(opts.start.kind, opts.start.key); } catch (e) {} }, 60);
